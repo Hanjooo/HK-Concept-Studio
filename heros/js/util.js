@@ -28,7 +28,7 @@ export function fmtDateTime(iso) {
 
 export function fmtKg(n) {
   if (n == null || n === '') return '—';
-  return Number(n).toLocaleString('nl-NL') + ' kg';
+  return Number(n).toLocaleString('nl-NL') + '\u00a0kg';
 }
 
 export function greeting() {

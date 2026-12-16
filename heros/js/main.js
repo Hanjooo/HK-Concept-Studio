@@ -1,10 +1,10 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.5.0';
-import { LocalStore } from './store/local.js?v=0.5.0';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.5.0';
-import { normalizeSp, displaySp, spDigits, matchScanText } from './sp.js?v=0.5.0';
+import { CONFIG } from './config.js?v=0.5.1';
+import { LocalStore } from './store/local.js?v=0.5.1';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.5.1';
+import { normalizeSp, displaySp, spDigits, matchScanText } from './sp.js?v=0.5.1';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.5.1';
 const app = document.getElementById('app');
 let store;
 
@@ -101,6 +101,12 @@ function itemCard(it, { showHolder = true, full = false } = {}) {
     </div>`;
 }
 
+// Lijstregel: naam van het artikel groot, SP-nummer (en extra info) eronder
+function itemLine(i, extra = '') {
+  return `<div class="main"><div class="item-name">${esc(i.description || 'Geen omschrijving')}</div>
+    <div class="item-sub"><span class="sp">${esc(displaySp(i))}</span>${testTag(i)}${extra ? ` · ${extra}` : ''}</div></div>`;
+}
+
 function errMsg(e) { console.error(e); return e?.message || 'Er ging iets mis.'; }
 
 // ---------- Inloggen ----------
@@ -153,7 +159,7 @@ function viewHome() {
     </a>
     <a class="action secondary" href="#/retour">
       <span class="ic">${I.check}</span>
-      <span class="tx"><strong style="color:var(--ink)">Retour melden</strong><span>Staat en foto vastleggen</span><span id="mineCount"></span></span>
+      <span class="tx"><strong style="color:var(--ink)">Retour melden</strong><span>Staat en foto vastleggen</span><span id="mineCount" class="mine-line"></span></span>
       <span class="chev">${I.chev}</span>
     </a>
     </div>
@@ -164,7 +170,9 @@ function viewHome() {
     </div>` });
   store.listItems({ status: 'uitgegeven' }).then((l) => {
     const n = l.filter((x) => x.holder_id === store.user.id).length;
-    const el = $('#mineCount'); if (el && n) el.innerHTML = `<span class="home-count">${n} op jouw naam</span>`;
+    const el = $('#mineCount'), ic = $('.action.secondary .ic');
+    if (el && n) el.textContent = `${n} ${n === 1 ? 'artikel' : 'artikelen'} op jouw naam`;
+    if (ic && n) ic.insertAdjacentHTML('beforeend', `<span class="ic-badge" aria-hidden="true">${n}</span>`);
   }).catch(() => {});
 }
 
@@ -177,7 +185,7 @@ function viewHome() {
 const LIVE_OK = !!(navigator.mediaDevices?.getUserMedia) && window.isSecureContext;
 
 function findStep(view, { stepText, onFound, compact = false }) {
-  let items = null, stream = null, liveOn = false, busy = false;
+  let items = null, stream = null, liveOn = false, busy = false, scanId = 0;
   const getItems = async () => (items ||= await store.listItems({}));
   view.innerHTML = `
     ${stepText ? `<p class="step">${esc(stepText)}</p>` : ''}
@@ -196,8 +204,8 @@ function findStep(view, { stepText, onFound, compact = false }) {
         <div id="liveBox" class="live" hidden>
           <video id="liveVideo" playsinline muted autoplay></video>
           <div class="live-frame"><span>Houd het SP-nummer in het kader</span></div>
-          <button type="button" class="btn ghost small live-stop" id="liveStop">Stoppen</button>
         </div>
+        <button type="button" class="btn outline-red" id="liveStop" hidden>■ Stoppen met scannen</button>
         <div id="scanStatus"></div>
         <div id="scanResult"></div>
       </div>
@@ -215,7 +223,15 @@ function findStep(view, { stepText, onFound, compact = false }) {
     </div>`;
   const statusEl = $('#scanStatus', view), out = $('#scanResult', view);
   const spInput = $('#spInput', view), typeOut = $('#typeResult', view);
-  const setStatus = (msg) => { statusEl.innerHTML = msg ? `<div class="notice info"><span class="spinner"></span><div><strong>${esc(msg)}</strong></div></div>` : ''; };
+  const setStatus = (msg) => {
+    statusEl.innerHTML = msg ? `<div class="notice info scan-busy"><span class="spinner"></span><div><strong>${esc(msg)}</strong></div>${liveOn ? '' : '<button type="button" class="btn ghost small" data-cancel>Stoppen</button>'}</div>` : '';
+    const c = $('[data-cancel]', statusEl); if (c) c.onclick = cancelScan;
+  };
+  // Elke scan krijgt een nummer; stoppen = nummer ophogen, lopende herkenning breekt dan af.
+  function cancelScan() {
+    scanId++; busy = false; stopLive(); setStatus('');
+    out.innerHTML = notice('info', 'Scannen gestopt.', ' Scan opnieuw of typ het nummer.');
+  }
 
   const suggestionList = (list) => `<div class="suggest">${list.map((it) => `
       <button type="button" data-pick="${esc(it.id)}"><b>${esc(displaySp(it))}</b><span>${esc(it.description || '')} · ${esc(fmtKg(it.wll_kg))}</span></button>`).join('')}</div>`;
@@ -263,22 +279,25 @@ function findStep(view, { stepText, onFound, compact = false }) {
     ev.target.value = '';
     if (!file || busy) return;
     stopLive(); busy = true; out.innerHTML = '';
+    const my = ++scanId, cancelled = () => my !== scanId;
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.5.0');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.5.1');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
       const stop = (lines) => matchScanText(lines.map((l) => l.text).join('\n'), inv).status === 'match';
       // Pass 1: snel (3 draaiingen). Pass 2 alleen als nodig: contrastversterkt + hogere resolutie.
-      let res = await readText(canvas, { rotations: [0, 90, 270], maxSide: 960, enhanceToo: false, onStatus: setStatus, stop });
+      let res = await readText(canvas, { rotations: [0, 90, 270], maxSide: 960, enhanceToo: false, onStatus: setStatus, stop, cancelled });
       if (!stop(res.lines)) {
         const msg = 'Nummer nog niet gevonden, nauwkeuriger zoeken…';
         setStatus(msg);
-        const res2 = await readText(canvas, { rotations: [0, 90, 270], maxSide: 1280, enhanceOnly: true, onStatus: () => setStatus(msg), stop });
+        const res2 = await readText(canvas, { rotations: [0, 90, 270], maxSide: 1280, enhanceOnly: true, onStatus: () => setStatus(msg), stop, cancelled });
         res = { lines: res.lines.concat(res2.lines) };
       }
+      if (cancelled()) return;
       await handleResult(res.lines, { final: true });
     } catch (e) {
+      if (cancelled() || e?.cancelled) return;
       setStatus(''); out.innerHTML = notice('error', 'Scannen lukte niet.', ' ' + errMsg(e) + ' Typ het nummer in.');
     } finally { busy = false; }
   };
@@ -291,8 +310,9 @@ function findStep(view, { stepText, onFound, compact = false }) {
     stream?.getTracks().forEach((t) => t.stop()); stream = null;
     const box = $('#liveBox', view); if (box) box.hidden = true;
     const btn = $('#liveBtn', view); if (btn) btn.hidden = false;
+    const st = $('#liveStop', view); if (st) st.hidden = true;
   }
-  $('#liveStop', view).onclick = () => { stopLive(); setStatus(''); };
+  $('#liveStop', view).onclick = cancelScan;
   $('#liveBtn', view).onclick = async () => {
     out.innerHTML = '';
     if (!LIVE_OK) {
@@ -300,13 +320,14 @@ function findStep(view, { stepText, onFound, compact = false }) {
       return;
     }
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.5.0');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.5.1');
       await loadEngine(setStatus);
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       const video = $('#liveVideo', view);
       video.srcObject = stream; await video.play();
-      $('#liveBox', view).hidden = false; $('#liveBtn', view).hidden = true;
+      $('#liveBox', view).hidden = false; $('#liveBtn', view).hidden = true; $('#liveStop', view).hidden = false;
       liveOn = true;
+      const my = ++scanId, cancelled = () => my !== scanId || !liveOn;
       const inv = await getItems();
       let n = 0, seen = [];
       setStatus('Zoeken… houd het nummer stil in het kader');
@@ -320,7 +341,8 @@ function findStep(view, { stepText, onFound, compact = false }) {
         c.width = fw * s; c.height = fh * s;
         c.getContext('2d').drawImage(video, (vw - fw) / 2, (vh - fh) / 2, fw, fh, 0, 0, c.width, c.height);
         const rot = [0, 0, 90, 270][n % 4]; n++;
-        const res = await readText(c, { rotations: [rot], enhanceToo: n % 2 === 0, maxSide: 960 });
+        const res = await readText(c, { rotations: [rot], enhanceToo: n % 2 === 0, maxSide: 960, cancelled }).catch((e) => { if (e?.cancelled) return null; throw e; });
+        if (!res || cancelled()) break;
         if (!liveOn) break;
         seen = seen.concat(res.lines).slice(-40);
         if (await handleResult(res.lines, { final: false })) return;
@@ -331,12 +353,13 @@ function findStep(view, { stepText, onFound, compact = false }) {
         }
       }
     } catch (e) {
+      if (e?.cancelled) return;
       stopLive(); setStatus('');
       out.innerHTML = notice('error', 'Camera kon niet starten.', ' ' + (e.name === 'NotAllowedError' ? 'Geef de browser toegang tot de camera.' : errMsg(e)) + ' Je kunt ook "Foto maken" gebruiken.');
     }
   };
   // Camera uit als de gebruiker weg navigeert
-  window.addEventListener('hashchange', stopLive, { once: true });
+  window.addEventListener('hashchange', () => { scanId++; stopLive(); }, { once: true });
 
   // ---- Typen ----
   spInput.oninput = (e) => { const c = spDigits(e.target.value); if (c !== e.target.value) e.target.value = c; };
@@ -454,7 +477,7 @@ async function viewReturn() {
       <div class="list checklist">${mine.map((i) => `
         <label class="row">
           <input type="checkbox" data-sel="${esc(i.id)}">
-          <div class="main"><b>${esc(displaySp(i))}</b>${testTag(i)}<div>${esc(i.description || '')}</div><div>${esc(fmtKg(i.wll_kg))} · uitgegeven ${esc(fmtDate(i.status_since))}</div></div>
+          ${itemLine(i, `${esc(fmtKg(i.wll_kg))} · uitgegeven ${esc(fmtDate(i.status_since))}`)}
         </label>`).join('')}
       </div>
       <div class="row-actions">
@@ -580,7 +603,7 @@ async function viewOutstanding() {
     ${names.length ? names.map((n) => `
       <h3 class="section">${esc(n)} <span class="muted">(${groups.get(n).length})</span></h3>
       <div class="list">${groups.get(n).sort((a, b) => (a.status_since || '').localeCompare(b.status_since || '')).map((i) => `
-        <a href="#/item/${esc(i.id)}"><div class="main"><b>${esc(displaySp(i))}</b>${testTag(i)}<div>${esc(i.description || '')} · ${esc(fmtKg(i.wll_kg))}</div></div><span class="small muted">sinds ${esc(fmtDate(i.status_since))}</span></a>`).join('')}
+        <a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))} · sinds ${esc(fmtDate(i.status_since))}`)}</a>`).join('')}
       </div>`).join('') : '<div class="card empty">Er staat niets uit.</div>'}`;
 }
 
@@ -637,7 +660,7 @@ async function viewInventory() {
   const draw = async () => {
     const items = await store.listItems(invState);
     $('#results', view).innerHTML = items.length
-      ? items.map((i) => `<a href="#/item/${esc(i.id)}"><div class="main"><b>${esc(displaySp(i))}</b>${testTag(i)}<div>${esc(i.description || '')} · ${esc(fmtKg(i.wll_kg))}</div></div>${statusBadge(i.status)}</a>`).join('')
+      ? items.map((i) => `<a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))}`)}${statusBadge(i.status)}</a>`).join('')
       : '<div class="empty">Geen artikelen gevonden.</div>';
   };
   let t;
@@ -866,7 +889,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.5.0');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.5.1');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -890,7 +913,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.5.0');
+    const { mapRows } = await import('./importer.js?v=0.5.1');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -944,7 +967,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.5.0');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.5.1');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });
