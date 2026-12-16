@@ -221,7 +221,11 @@ function enhance(src) {
  * @param opts.stop       functie(texts) -> true om vroeg te stoppen (bijv. als er een voorraadmatch is)
  * @returns { lines: [{text, conf, crop}], ms }
  */
-function checkCancel(cancelled) {
+// Even teruggeven aan de browser: zo blijft het scherm bij (spinner, Stoppen-knop)
+// en kan een tik op Stoppen tussendoor worden verwerkt.
+const yieldToUi = () => new Promise((r) => setTimeout(r, 0));
+async function checkCancel(cancelled) {
+  await yieldToUi();
   if (cancelled && cancelled()) { const e = new Error('Gestopt'); e.cancelled = true; throw e; }
 }
 export async function readText(src, { rotations = [0], onStatus, stop, cancelled, maxSide = 960, enhanceToo = true, enhanceOnly = false } = {}) {
@@ -233,19 +237,21 @@ export async function readText(src, { rotations = [0], onStatus, stop, cancelled
   if (!enhanceOnly) for (const r of rotations) variants.push({ r, enh: false });
   if (enhanceToo || enhanceOnly) for (const r of rotations) variants.push({ r, enh: true });
   for (const v of variants) {
-    checkCancel(cancelled);
+    await checkCancel(cancelled);
     onStatus?.('Nummer zoeken…');
+    await yieldToUi();
     let img = rotateCanvas(base, v.r);
     if (v.enh) img = enhance(img);
     const boxes = (await detect(E, img, maxSide)).sort((a, b) => b.score - a.score).slice(0, 24);
     for (const b of boxes) {
-      checkCancel(cancelled);
+      await checkCancel(cancelled);
       let crop = cropBox(img, b);
       // Elke uitsnede in beide leesrichtingen proberen (tekst kan op z'n kop staan)
       const tries = [crop, rotateCanvas(crop, 180)];
       if (crop.height > crop.width * 1.3) tries.push(rotateCanvas(crop, 90), rotateCanvas(crop, 270));
       let best = null;
       for (const t of tries) {
+        await checkCancel(cancelled);
         const r = await recognize(E, t);
         if (!best || r.conf > best.conf) best = { ...r, crop: t };
       }
