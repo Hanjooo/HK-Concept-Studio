@@ -1,10 +1,10 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.5.1';
-import { LocalStore } from './store/local.js?v=0.5.1';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.5.1';
-import { normalizeSp, displaySp, spDigits, matchScanText } from './sp.js?v=0.5.1';
+import { CONFIG } from './config.js?v=0.5.2';
+import { LocalStore } from './store/local.js?v=0.5.2';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.5.2';
+import { normalizeSp, displaySp, spDigits, matchScanText } from './sp.js?v=0.5.2';
 
-export const APP_VERSION = '0.5.1';
+export const APP_VERSION = '0.5.2';
 const app = document.getElementById('app');
 let store;
 
@@ -280,18 +280,19 @@ function findStep(view, { stepText, onFound, compact = false }) {
     if (!file || busy) return;
     stopLive(); busy = true; out.innerHTML = '';
     const my = ++scanId, cancelled = () => my !== scanId;
+    const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.5.1');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.5.2');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
       const stop = (lines) => matchScanText(lines.map((l) => l.text).join('\n'), inv).status === 'match';
       // Pass 1: snel (3 draaiingen). Pass 2 alleen als nodig: contrastversterkt + hogere resolutie.
-      let res = await readText(canvas, { rotations: [0, 90, 270], maxSide: 960, enhanceToo: false, onStatus: setStatus, stop, cancelled });
+      let res = await readText(canvas, { rotations: [0, 90, 270], maxSide: 960, enhanceToo: false, onStatus: status, stop, cancelled });
       if (!stop(res.lines)) {
         const msg = 'Nummer nog niet gevonden, nauwkeuriger zoeken…';
-        setStatus(msg);
-        const res2 = await readText(canvas, { rotations: [0, 90, 270], maxSide: 1280, enhanceOnly: true, onStatus: () => setStatus(msg), stop, cancelled });
+        status(msg);
+        const res2 = await readText(canvas, { rotations: [0, 90, 270], maxSide: 1280, enhanceOnly: true, onStatus: () => status(msg), stop, cancelled });
         res = { lines: res.lines.concat(res2.lines) };
       }
       if (cancelled()) return;
@@ -319,18 +320,21 @@ function findStep(view, { stepText, onFound, compact = false }) {
       out.innerHTML = notice('warn', 'Live scannen werkt alleen via een beveiligde (https) verbinding.', ` Open de app via het https-adres uit het startscript, of gebruik "Foto maken".`);
       return;
     }
+    const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
+    const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.5.1');
-      await loadEngine(setStatus);
+      const { readText, loadEngine } = await import('./paddle.js?v=0.5.2');
+      await loadEngine(status);
+      if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (my !== scanId) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
       const video = $('#liveVideo', view);
       video.srcObject = stream; await video.play();
       $('#liveBox', view).hidden = false; $('#liveBtn', view).hidden = true; $('#liveStop', view).hidden = false;
       liveOn = true;
-      const my = ++scanId, cancelled = () => my !== scanId || !liveOn;
       const inv = await getItems();
       let n = 0, seen = [];
-      setStatus('Zoeken… houd het nummer stil in het kader');
+      status('Zoeken… houd het nummer stil in het kader');
       while (liveOn && document.body.contains(video)) {
         // Uitsnede = het kader (midden, 86% breed, 34% hoog van het beeld)
         const vw = video.videoWidth, vh = video.videoHeight;
@@ -889,7 +893,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.5.1');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.5.2');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -913,7 +917,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.5.1');
+    const { mapRows } = await import('./importer.js?v=0.5.2');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -967,7 +971,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.5.1');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.5.2');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });
