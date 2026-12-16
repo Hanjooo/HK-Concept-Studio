@@ -1,26 +1,70 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="nl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Heros Materiaal">
-  <meta name="robots" content="noindex, nofollow">
-  <title>Heros Materiaalbeheer</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/icon-192.png">
-  <link rel="apple-touch-icon" href="assets/icon-180.png">
-  <link rel="stylesheet" href="css/app.css?v=0.5.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HK Concept Studio · binnenkort online</title>
+<meta name="description" content="HK Concept Studio bedenkt, ontwerpt en bouwt apps, games en websites. Onze website is in de maak.">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#EFEBE4;--ink:#0B0B0B;--taupe:#B3A291;--blue:#2B2BFF;--lime:#D4F53C;--pink:#FF8BC2;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:var(--paper);color:var(--ink);font:17px/1.5 'Avenir Next',Jost,system-ui,sans-serif;overflow-x:clip}
+main{min-height:100vh;display:flex;flex-direction:column;position:relative;isolation:isolate;padding:28px max(5vw,20px) 0}
+.blobs{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+.blob{position:absolute;border-radius:50%;animation:float 9s ease-in-out infinite alternate}
+.b1{width:36vw;height:36vw;background:var(--pink);left:-6vw;top:8vh}
+.b2{width:20vw;height:20vw;background:var(--lime);right:6vw;bottom:22vh;animation-delay:-3s}
+.b3{width:12vw;height:12vw;background:var(--blue);right:26vw;top:10vh;animation-delay:-6s}
+@keyframes float{to{transform:translate(3vw,4vh) scale(1.08)}}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.mini{display:flex;align-items:center;gap:10px}
+.mini b{font-size:24px;font-weight:800;letter-spacing:-.03em}
+.mini i{width:2px;height:26px;background:var(--taupe)}
+.mini span{font-size:10px;letter-spacing:.3em;line-height:1.2}
+.badge{display:inline-flex;align-items:center;gap:10px;background:var(--ink);color:var(--paper);border-radius:999px;padding:10px 18px;font-size:14px;font-weight:500}
+.badge i{width:9px;height:9px;border-radius:50%;background:var(--lime);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;padding:8vh 0}
+.logo{display:flex;align-items:center;gap:clamp(14px,2.2vw,30px);margin-bottom:clamp(30px,5vh,56px)}
+.logo b{font-size:clamp(76px,13vw,200px);font-weight:800;letter-spacing:-.05em;line-height:.8}
+.logo i{width:3px;height:clamp(62px,10.5vw,160px);background:var(--taupe)}
+.logo span{font-size:clamp(20px,3.4vw,52px);letter-spacing:.2em;line-height:1.15}
+h1{margin:0;font-size:clamp(44px,7.4vw,118px);line-height:.92;letter-spacing:-.05em;max-width:12ch}
+h1 em{font-style:normal;display:inline-block;background:var(--lime);line-height:1;padding:.02em .14em .12em;margin-top:.12em;border-radius:.12em;rotate:-1.5deg}
+p.lead{font-size:clamp(18px,1.6vw,22px);max-width:40ch;margin:32px 0 0}
+.build{margin-top:34px;max-width:440px}
+.build div{display:flex;justify-content:space-between;font-size:14px;font-weight:500;margin-bottom:8px}
+.bar{height:12px;border-radius:999px;background:rgba(11,11,11,.1);overflow:hidden;border:2px solid var(--ink)}
+.bar span{display:block;height:100%;width:72%;background:var(--blue);border-radius:999px;animation:load 2.4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes load{from{width:0}}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:34px}
+.btn{display:inline-flex;align-items:center;min-height:58px;padding:0 30px;border-radius:999px;background:var(--ink);color:var(--paper);text-decoration:none;font-weight:700;font-size:17px;transition:translate .25s cubic-bezier(.2,.9,.3,1.3)}
+.btn:hover{translate:0 -3px}
+.btn:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.mail{font-size:16px}
+.mq{background:var(--blue);color:#fff;padding:20px 0;overflow:hidden;white-space:nowrap;margin:0 calc(-1*max(5vw,20px))}
+.mq div{display:inline-block;animation:mq 24s linear infinite;font-size:clamp(30px,4.6vw,64px);font-weight:800;letter-spacing:-.03em}
+.mq em{font-style:normal;color:var(--lime);margin:0 .45em}
+@keyframes mq{to{transform:translateX(-50%)}}
+footer{background:var(--ink);color:#a7a097;padding:20px max(5vw,20px);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+@media(max-width:640px){.b1{width:70vw;height:70vw}.b2{width:36vw;height:36vw;bottom:30vh}.b3{width:22vw;height:22vw;top:auto;bottom:12vh;right:auto;left:8vw}.badge{font-size:12px;padding:8px 14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
 </head>
 <body>
-  <div id="app" aria-live="polite">
-    <div class="boot"><img src="assets/heros-logo.png" alt="Heros" width="96"><p>Laden…</p></div>
-  </div>
-  <div id="toast" role="status" aria-live="assertive"></div>
-  <noscript>Deze app heeft JavaScript nodig.</noscript>
-  <script type="module" src="js/main.js?v=0.5.0"></script>
+<main>
+ <div class="blobs" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+ <header><div class="mini" aria-label="HK Concept Studio"><b>HK</b><i></i><span>CONCEPT<br>STUDIO</span></div><div class="badge"><i></i>Website in aanbouw</div></header>
+ <div class="center">
+  <div class="logo" aria-hidden="true"><b>HK</b><i></i><span>CONCEPT<br>STUDIO</span></div>
+  <h1>Er wordt <em>gebouwd.</em></h1>
+  <p class="lead">Wij bedenken, ontwerpen en bouwen apps, games en websites. Onze eigen website is nu in de maak en staat binnenkort online.</p>
+  <div class="build" aria-label="Voortgang website"><div><span>Website</span><span>Bijna klaar</span></div><div class="bar"><span></span></div></div>
+  <div class="cta"><a class="btn" href="mailto:info@hkconceptstudio.com">Mail ons alvast →</a><span class="mail">info@hkconceptstudio.com</span></div>
+ </div>
+ <div class="mq" aria-hidden="true"><div>IDEAS.<em>●</em>DESIGNED.<em>●</em>DEVELOPED.<em>●</em>IDEAS.<em>●</em>DESIGNED.<em>●</em>DEVELOPED.<em>●</em></div></div>
+</main>
+<footer><span>© 2026 HK Concept Studio</span><span>Ideas. Designed. Developed.</span></footer>
 </body>
 </html>
