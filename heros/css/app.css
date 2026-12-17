@@ -623,3 +623,11 @@ h2.hello { font-size: 1.55rem; margin: 18px 0 16px; line-height: 1.2; }
 .who-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700; font-size: .85rem; color: var(--ink-2); }
 .who-sub { color: var(--muted); font-size: .82rem; }
 @media (min-width: 960px) { .who-list { grid-template-columns: 1fr 1fr; align-items: start; } }
+/* 0.9.8: nooit breder dan het scherm (lange adressen/namen mogen de pagina niet oprekken) */
+html { overflow-x: clip; }
+.frame > main, main, #view { min-width: 0; max-width: 100%; }
+.home-proj, .proj-grid { grid-template-columns: minmax(0, 1fr); }
+.home-proj > *, .proj-grid > *, .soort-cards > *, .who-list > *, .cat-tiles > *, .office > *, .quick > * { min-width: 0; }
+.proj-card.pc { max-width: 100%; overflow: hidden; }
+.pc-main .item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 960px) { .proj-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } .home-proj { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } }
