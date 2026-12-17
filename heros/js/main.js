@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=1.0';
-import { LocalStore } from './store/local.js?v=1.0';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=1.0';
-import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=1.0';
-import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=1.0';
+import { CONFIG } from './config.js?v=1.0.1';
+import { LocalStore } from './store/local.js?v=1.0.1';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=1.0.1';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=1.0.1';
+import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=1.0.1';
 
-export const APP_VERSION = '1.0';
+export const APP_VERSION = '1.0.1';
 const app = document.getElementById('app');
 let store;
 
@@ -322,7 +322,7 @@ function findStep(view, { stepText, onFound, compact = false, keepLive = false }
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=1.0');
+      const { readText, toCanvas } = await import('./paddle.js?v=1.0.1');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -363,7 +363,7 @@ function findStep(view, { stepText, onFound, compact = false, keepLive = false }
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=1.0');
+      const { readText, loadEngine } = await import('./paddle.js?v=1.0.1');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -496,6 +496,8 @@ function viewIssue() {
     stepText: basket.length ? 'Scan het volgende artikel voor je mandje' : 'Stap 1 van 2 — Zoek het artikel op SP-nummer',
     onFound: (item, meta) => confirmIssue(view, item, meta),
   });
+  view.insertAdjacentHTML('beforeend', `<button type="button" class="btn ghost photo-only" id="photoOnly">${I.camera}<span><b>Geen nummer? Alleen foto</b><small>Foto + beschrijving van wat je meeneemt</small></span></button>`);
+  $('#photoOnly', view).onclick = () => looseForm(view, null, null, { kind: 'foto', onBack: () => viewIssue(), onDone: (rec) => { done(view, { ok: true, title: 'Meegenomen met foto', item: null, lines: [`${rec.description}${rec.qty > 1 ? ' × ' + rec.qty : ''} staat nu op naam van ${rec.issued_by_name}.`, 'De foto is bewaard. Kantoor kan later het SP-nummer koppelen.', `${fmtDateTime(rec.issued_at)} · ${rec.location}`], again: '#/uitgeven', againText: basket.length ? 'Terug naar mandje' : 'Nog iets uitgeven' }); if (basket.length) $('a.btn.red', view).onclick = (e) => { e.preventDefault(); viewIssue(); }; } });
   if (basket.length) {
     view.insertAdjacentHTML('afterbegin', basketCard());
     $$('[data-rm]', view).forEach((b) => (b.onclick = () => { basket.splice(+b.dataset.rm, 1); viewIssue(); }));
@@ -1392,24 +1394,26 @@ function projectConfirm(view, p, line, item, meta) {
 }
 
 // Meenemen met een foto: krat, iets extra, of een paklijstartikel zonder (leesbaar) SP-nummer
-function looseForm(view, p, line, { kind, remaining = 1 }) {
-  const st = { description: kind === 'foto' ? lineTitle(line) : line?.description || '', qty: Math.max(1, remaining), photoBlob: null, photoUrl: null, busy: false, progress: '', error: '' };
-  const step = kind === 'foto' ? `Maak een foto van de <b>${esc(lineTitle(line))}</b>. Geen SP-nummer nodig: de foto is genoeg. Kantoor kan het SP-nummer later koppelen.`
+function looseForm(view, p, line, { kind, remaining = 1, onBack = null, onDone = null }) {
+  const askDesc = kind !== 'foto' || !line;
+  const st = { description: kind === 'foto' ? (line ? lineTitle(line) : '') : line?.description || '', qty: Math.max(1, remaining), photoBlob: null, photoUrl: null, busy: false, progress: '', error: '' };
+  const step = kind === 'foto' && !line ? 'Geen nummer bij de hand? Maak een foto en schrijf erbij wat het is. De foto wordt bewaard bij wat je meeneemt.'
+    : kind === 'foto' ? `Maak een foto van de <b>${esc(lineTitle(line))}</b>. Geen SP-nummer nodig: de foto is genoeg. Kantoor kan het SP-nummer later koppelen.`
     : kind === 'krat' ? 'Maak een foto van de krat (liefst open, zodat je ziet wat erin zit).'
     : 'Iets zonder SP-nummer meenemen: foto, omschrijving en aantal.';
   const render = () => {
     const ready = st.photoBlob && st.description.trim() && !st.busy;
-    view.innerHTML = `<h3 class="section" style="margin-top:4px">${esc(p.name)}</h3>
+    view.innerHTML = `<h3 class="section" style="margin-top:4px">${p ? esc(p.name) : 'Meenemen met alleen een foto'}</h3>
       <p class="step">${step}</p>
       ${st.photoUrl ? `<img class="photo-preview" src="${st.photoUrl}" alt="Foto"><label class="btn ghost" for="lp" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
         : `<label class="photo-btn" for="lp">${I.camera}Maak foto<span class="small muted" style="font-weight:400">Verplicht</span></label>`}
       <input id="lp" class="sr-only" type="file" accept="image/*" capture="environment">
-      ${kind === 'foto' ? '' : `<label class="field" style="margin-top:14px"><span>Omschrijving</span><input class="input" id="ld" maxlength="120" value="${esc(st.description)}" placeholder="${kind === 'krat' ? 'Bijv. grijze krat' : 'Bijv. 4 spanbanden geel'}"></label>`}
-      ${kind === 'krat' ? '' : `<label class="field" style="margin-top:${kind === 'foto' ? 14 : 0}px"><span>Aantal op deze foto</span><input class="input" id="lq" type="number" min="1" max="999" inputmode="numeric" value="${esc(st.qty)}"></label>`}
+      ${askDesc ? `<label class="field" style="margin-top:14px"><span>Omschrijving <span class="muted small">(verplicht)</span></span><input class="input" id="ld" maxlength="120" value="${esc(st.description)}" placeholder="${kind === 'krat' ? 'Bijv. grijze krat' : kind === 'foto' ? 'Bijv. rondstrop 2 t, 3 m, groen' : 'Bijv. 4 spanbanden geel'}"></label>` : ''}
+      ${kind === 'krat' ? '' : `<label class="field" style="margin-top:${askDesc ? 0 : 14}px"><span>Aantal op deze foto</span><input class="input" id="lq" type="number" min="1" max="999" inputmode="numeric" value="${esc(st.qty)}"></label>`}
       ${st.error}
       ${st.busy ? `<div class="notice info"><span class="spinner"></span><div><strong>${esc(st.progress || 'Opslaan…')}</strong></div></div>` : ''}
       <button id="ok" class="btn red big" ${ready ? '' : 'disabled'}>${I.check} Meenemen</button>
-      <button id="back" class="btn ghost">Terug naar project</button>`;
+      <button id="back" class="btn ghost">${p ? 'Terug naar project' : 'Terug'}</button>`;
     $('#lp', view).onchange = async (ev) => {
       const f = ev.target.files?.[0]; if (!f) return;
       try { st.photoBlob = await compressImage(f); st.photoUrl && URL.revokeObjectURL(st.photoUrl); st.photoUrl = URL.createObjectURL(st.photoBlob); st.error = ''; }
@@ -1418,11 +1422,12 @@ function looseForm(view, p, line, { kind, remaining = 1 }) {
     };
     const d = $('#ld', view); if (d) d.oninput = (e) => { st.description = e.target.value; $('#ok', view).disabled = !(st.photoBlob && st.description.trim()); };
     const q = $('#lq', view); if (q) q.oninput = (e) => (st.qty = e.target.value);
-    $('#back', view).onclick = () => viewProject(p.id);
+    $('#back', view).onclick = () => (onBack ? onBack() : viewProject(p.id));
     $('#ok', view).onclick = async () => {
       st.busy = true; st.error = ''; render();
       try {
-        await store.registerLoose({ projectId: p.id, lineId: line?.id || null, kind, description: st.description, qty: kind === 'krat' ? 1 : parseInt(st.qty, 10) || 1, photoBlob: st.photoBlob, onProgress: (m) => { st.progress = m; render(); } });
+        const rec = await store.registerLoose({ projectId: p?.id || null, lineId: line?.id || null, kind, description: st.description, qty: kind === 'krat' ? 1 : parseInt(st.qty, 10) || 1, photoBlob: st.photoBlob, onProgress: (m) => { st.progress = m; render(); } });
+        if (onDone) return onDone(rec);
         toast('Meegenomen'); viewProject(p.id);
       } catch (e) { st.busy = false; st.error = notice('error', 'Niet geregistreerd.', ' ' + errMsg(e)); render(); }
     };
@@ -1431,13 +1436,13 @@ function looseForm(view, p, line, { kind, remaining = 1 }) {
 }
 
 // Kantoor koppelt achteraf een SP-nummer aan iets dat met alleen een foto is meegenomen
-function linkForm(view, p, x, line) {
+function linkForm(view, p, x, line, back = () => viewProject(p.id)) {
   view.innerHTML = `<h3 class="section" style="margin-top:4px">SP koppelen</h3>
     <p class="step">${esc(x.issued_by_name)} nam dit mee met alleen een foto${line ? ` (${esc(lineTitle(line))})` : ''}${x.qty > 1 ? `, ${x.qty} stuks op de foto` : ''}. Welk SP-nummer is het?</p>
     <div id="ph" class="photo-wrap"></div><div id="f"></div>
-    <button class="btn ghost" id="back">Terug naar project</button>`;
+    <button class="btn ghost" id="back">${p ? 'Terug naar project' : 'Terug'}</button>`;
   store.getLoosePhotoUrl(x.photo_path).then((url) => { $('#ph', view).innerHTML = `<img class="photo-preview" src="${esc(url)}" alt="Foto">`; }).catch(() => {});
-  $('#back', view).onclick = () => viewProject(p.id);
+  $('#back', view).onclick = back;
   findStep($('#f', view), { onFound: (item, meta) => {
     const wrong = line && !itemMatchesLine(item, line);
     view.innerHTML = `${scanNote(meta)}${itemCard(item)}
@@ -1447,12 +1452,12 @@ function linkForm(view, p, x, line) {
       <div id="err"></div>
       <button id="ok" class="btn red big" ${item.status === 'beschikbaar' ? '' : 'disabled'}>${I.check} Koppelen</button>
       <button id="other" class="btn ghost">Ander nummer</button>
-      <button id="back" class="btn ghost">Terug naar project</button>`;
-    $('#other', view).onclick = () => linkForm(view, p, x, line);
-    $('#back', view).onclick = () => viewProject(p.id);
+      <button id="back" class="btn ghost">${p ? 'Terug naar project' : 'Terug'}</button>`;
+    $('#other', view).onclick = () => linkForm(view, p, x, line, back);
+    $('#back', view).onclick = back;
     $('#ok', view).onclick = async () => {
       $('#ok', view).disabled = true;
-      try { await store.linkLoose(x.id, item.id); toast(`${displaySp(item)} gekoppeld`); viewProject(p.id); }
+      try { await store.linkLoose(x.id, item.id); toast(`${displaySp(item)} gekoppeld`); back(); }
       catch (e) { $('#err', view).innerHTML = notice('error', 'Koppelen mislukt.', ' ' + errMsg(e)); $('#ok', view).disabled = false; }
     };
   } });
@@ -1712,10 +1717,11 @@ async function viewOutstanding() {
     ${names.length ? names.map((n) => { const g0 = groups.get(n)[0], uidOf = g0.loose ? g0.loose.issued_by : g0.holder_id; return `
       <div class="out-head"><h3 class="section">${esc(n)} <span class="muted">(${groups.get(n).length})</span></h3>${uidOf ? `<a class="btn ghost small" href="#/overzetten/${esc(uidOf)}">${I.swap} Overzetten</a>` : ''}</div>
       <div class="list">${groups.get(n).sort((a, b) => (a.status_since || a.loose?.issued_at || '').localeCompare(b.status_since || b.loose?.issued_at || '')).map((i) => i.loose
-        ? `<a href="#/project/${esc(i.loose.project_id || '')}"><div class="main"><div class="item-name">${esc(i.loose.description)}${i.loose.qty > 1 ? ' × ' + i.loose.qty : ''}</div><div class="item-sub">${i.loose.kind === 'krat' ? 'Krat' : i.loose.kind === 'foto' ? 'Alleen foto' : 'Los'} · sinds ${esc(fmtDate(i.loose.issued_at))}${pm[i.loose.project_id] ? ' · ' + esc(pm[i.loose.project_id].name) : ''}${lateOf(i.loose.project_id)}</div></div><span class="thumb-sm" data-lphoto="${esc(i.loose.photo_path)}"></span></a>`
+        ? `${pm[i.loose.project_id] ? `<a href="#/project/${esc(i.loose.project_id)}">` : '<div class="row">'}<div class="main"><div class="item-name">${esc(i.loose.description)}${i.loose.qty > 1 ? ' × ' + i.loose.qty : ''}</div><div class="item-sub">${i.loose.kind === 'krat' ? 'Krat' : i.loose.kind === 'foto' ? 'Alleen foto' : 'Los'} · sinds ${esc(fmtDate(i.loose.issued_at))}${pm[i.loose.project_id] ? ' · ' + esc(pm[i.loose.project_id].name) : ''}${lateOf(i.loose.project_id)}</div>${i.loose.kind === 'foto' ? `<button type="button" class="btn ghost small link-sp" data-link="${esc(i.loose.id)}">SP koppelen</button>` : ''}</div><span class="thumb-sm" data-lphoto="${esc(i.loose.photo_path)}"></span>${pm[i.loose.project_id] ? '</a>' : '</div>'}`
         : `<a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))} · sinds ${esc(fmtDate(i.status_since))}${pm[i.project_id] ? ' · ' + esc(pm[i.project_id].name) : ''}${lateOf(i.project_id)}`)}</a>`).join('')}
       </div>`; }).join('') : '<div class="card empty">Er staat niets uit.</div>'}`;
   bindLoosePhotos(view);
+  $$('[data-link]', view).forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const x = loose.find((y) => y.id === b.dataset.link); linkForm(view, pm[x.project_id] || null, x, null, () => viewOutstanding()); }));
 }
 
 // ---------- Doorgeven met akkoord ----------
@@ -2336,7 +2342,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=1.0');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=1.0.1');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -2367,7 +2373,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=1.0');
+    const { mapRows } = await import('./importer.js?v=1.0.1');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2432,7 +2438,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=1.0');
+      const { SupabaseStore } = await import('./store/supabase.js?v=1.0.1');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

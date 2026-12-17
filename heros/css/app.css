@@ -704,3 +704,8 @@ html { overflow-x: clip; }
 .count-cat > summary::-webkit-details-marker { display: none; }
 .count-cat .list { border-radius: 0; border-top: 1px solid var(--line); }
 .row-actions .btn { width: auto; }
+.photo-only { margin-top: 16px; min-height: 72px; justify-content: flex-start; text-align: left; border: 2px dashed var(--line); background: var(--card); }
+.photo-only svg { width: 28px; height: 28px; color: var(--red); flex: none; }
+.photo-only span { display: flex; flex-direction: column; }
+.photo-only small { font-weight: 400; color: var(--muted); }
+.link-sp { margin-top: 8px; width: auto; }
