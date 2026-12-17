@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=1.0.1';
-import { LocalStore } from './store/local.js?v=1.0.1';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=1.0.1';
-import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=1.0.1';
-import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=1.0.1';
+import { CONFIG } from './config.js?v=1.0.2';
+import { LocalStore } from './store/local.js?v=1.0.2';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=1.0.2';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=1.0.2';
+import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=1.0.2';
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 const app = document.getElementById('app');
 let store;
 
@@ -170,6 +170,11 @@ function viewHome() {
       <span class="tx"><strong style="color:var(--ink)">Retour melden</strong><span>Terugbrengen met foto</span><span id="mineCount" class="mine-line"></span></span>
       <span class="chev">${I.chev}</span>
     </a>
+    <a class="action secondary slim" href="#/doorgeven">
+      <span class="ic">${I.swap}</span>
+      <span class="tx"><strong style="color:var(--ink)">Doorgeven aan collega</strong><span>Geef je spullen aan een collega mee</span></span>
+      <span class="chev">${I.chev}</span>
+    </a>
     </div>
     <div id="homeOffice"></div>
     <div id="homeProjects"></div>
@@ -322,7 +327,7 @@ function findStep(view, { stepText, onFound, compact = false, keepLive = false }
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=1.0.1');
+      const { readText, toCanvas } = await import('./paddle.js?v=1.0.2');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -363,7 +368,7 @@ function findStep(view, { stepText, onFound, compact = false, keepLive = false }
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=1.0.1');
+      const { readText, loadEngine } = await import('./paddle.js?v=1.0.2');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -634,7 +639,7 @@ function pickerRow(e, key) {
     <span class="thumb-sm" data-lphoto="${esc(l.photo_path)}"></span></label>`;
 }
 
-async function returnPicker(view, { entries, emptyText, backTo, projects = null, mode = 'return' }) {
+async function returnPicker(view, { entries, emptyText, backTo, projects = null, mode = 'return', preselect = mode === 'handover' }) {
   if (!entries.length) { view.innerHTML = `<div class="card empty">${esc(emptyText)}</div>`; return; }
   const pm = projects || await projectMap();
   const sel = new Set();
@@ -671,7 +676,7 @@ async function returnPicker(view, { entries, emptyText, backTo, projects = null,
     chooseReturnMode(root, chosen, { backTo });
   };
   gh.onclick = () => handoverForm(root, entries.filter((e) => sel.has(entryKey(e))), { backTo });
-  if (mode === 'handover') { entries.forEach((e) => setKey(entryKey(e), true)); sync(); }
+  if (preselect) { entries.forEach((e) => setKey(entryKey(e), true)); sync(); }
 }
 
 function chooseReturnMode(view, entries, { backTo }) {
@@ -1735,18 +1740,26 @@ async function handoverForm(view, entries, { backTo }) {
   const holderNames = [...new Set(entries.map((e) => (e.item ? e.item.holder_name : e.loose.issued_by_name) || 'onbekend'))];
   const choices = users.filter((u) => !(holders.length === 1 && u.id === holders[0]));
   let to = null, q = '', busy = false, err = '';
+  let officeOpen = false;
+  const userBtn = (u) => `<button type="button" class="pick-user ${to?.id === u.id ? 'on' : ''}" data-u="${esc(u.id)}"><span class="avatar">${esc(initials(u.name))}</span><span class="pu-name">${esc(u.name)}</span>${to?.id === u.id ? `<span class="pu-check">${I.check}</span>` : ''}</button>`;
   const list = () => {
     const ql = q.trim().toLowerCase();
-    const shown = choices.filter((u) => !ql || u.name.toLowerCase().includes(ql)).sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name, 'nl') : a.role === 'admin' ? 1 : -1));
-    return shown.length ? shown.map((u) => `<button type="button" class="pick-user ${to?.id === u.id ? 'on' : ''}" data-u="${esc(u.id)}"><span class="avatar">${esc(initials(u.name))}</span><span class="pu-name">${esc(u.name)}${u.role === 'admin' ? ' <span class="muted small">planning</span>' : ''}</span>${to?.id === u.id ? `<span class="pu-check">${I.check}</span>` : ''}</button>`).join('')
-      : '<div class="card empty small">Geen collega gevonden.</div>';
+    const shown = choices.filter((u) => !ql || u.name.toLowerCase().includes(ql)).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    const floor = shown.filter((u) => u.role !== 'admin'), office = shown.filter((u) => u.role === 'admin');
+    if (!shown.length) return '<div class="card empty small">Geen collega gevonden.</div>';
+    const open = officeOpen || !!ql || office.some((u) => u.id === to?.id);
+    return `<div class="pick-users">${floor.length ? floor.map(userBtn).join('') : '<div class="pick-empty muted small">Geen collega op de werkvloer gevonden.</div>'}</div>
+      ${office.length ? `<details class="pick-office" ${open ? 'open' : ''}><summary><span>Kantoor / planning</span><span class="muted">${office.length}</span></summary><div class="pick-users">${office.map(userBtn).join('')}</div></details>` : ''}`;
   };
-  const bindList = () => $$('[data-u]', view).forEach((b) => (b.onclick = () => { to = choices.find((u) => u.id === b.dataset.u); render(); }));
+  const bindList = () => {
+    $$('[data-u]', view).forEach((b) => (b.onclick = () => { to = choices.find((u) => u.id === b.dataset.u); const n = $('#hoNote', view)?.value || ''; render(); $('#hoNote', view).value = n; }));
+    const d = $('.pick-office', view); if (d) d.ontoggle = () => { if (!q) officeOpen = d.open; };
+  };
   const render = () => {
     view.innerHTML = `
       <p class="step">${entries.length} ${entries.length === 1 ? 'stuk' : 'stuks'} doorgeven. Aan wie?</p>
       <input class="input" id="hoQ" type="search" placeholder="Zoek collega" value="${esc(q)}" autocomplete="off">
-      <div class="pick-users" id="hoList">${list()}</div>
+      <div id="hoList">${list()}</div>
       <label class="field" style="margin-top:12px"><span>Notitie voor ${to ? esc(to.name.split(' ')[0]) : 'de collega'} (optioneel)</span><input class="input" id="hoNote" placeholder="Bijv. ligt in de bus" maxlength="200"></label>
       ${notice('info', `Het blijft op naam van ${holderNames.join(', ')} tot ${to ? to.name : 'de collega'} op Akkoord tikt.`, ' Het verzoek staat bovenaan het beginscherm van de ontvanger.')}
       <div class="small muted" style="margin:6px 2px 0">${entries.map((e) => esc(entryName(e))).join(' · ')}</div>
@@ -1789,7 +1802,8 @@ async function viewHandovers() {
   const byFrom = new Map(); inc.forEach((h) => { const k = h.from_name + (h.created_by !== h.from_id ? ` (via ${h.created_by_name})` : ''); (byFrom.get(k) || byFrom.set(k, []).get(k)).push(h); });
   view.innerHTML = `
     <div id="hoMsg"></div>
-    <h3 class="section" style="margin-top:4px">Voor jou <span class="muted">(${inc.length})</span></h3>
+    <button class="btn red big" id="hoNew">${I.swap} Iets doorgeven aan een collega</button>
+    <h3 class="section" style="margin-top:18px">Voor jou <span class="muted">(${inc.length})</span></h3>
     ${inc.length ? `${[...byFrom.entries()].map(([from, list]) => `
       <div class="card ho-group"><div class="ho-from"><span class="avatar">${esc(initials(from))}</span><b>${esc(from)}</b><span class="muted small">wil ${list.length} ${list.length === 1 ? 'stuk' : 'stuks'} aan je doorgeven</span></div>
         ${list.map((h) => `<label class="row ho-in"><input type="checkbox" data-hs="${esc(h.id)}" checked><span class="main"><span class="item-name">${esc(hoName(h))}</span><span class="item-sub">${esc(fmtDateTime(h.created_at))}${proj(h)}</span>${h.note ? `<span class="ho-note">“${esc(h.note)}”</span>` : ''}</span></label>`).join('')}
@@ -1798,6 +1812,15 @@ async function viewHandovers() {
       <button class="btn ghost" id="hoDec">Weigeren</button>` : '<div class="card empty">Er staat niets voor je klaar.</div>'}
     ${outg.length ? `<h3 class="section">Wacht op akkoord <span class="muted">(${outg.length})</span></h3><div class="card ho-list">${outg.map(outRow).join('')}</div>` : ''}
     ${rest.length ? `<h3 class="section">Alle andere verzoeken <span class="muted">(${rest.length})</span></h3><div class="card ho-list">${rest.map(outRow).join('')}</div>` : ''}`;
+  $('#hoNew', view).onclick = async () => {
+    view.innerHTML = '<div class="card empty"><span class="spinner"></span> Laden…</div>';
+    const [items, loose] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: me, open: true }).catch(() => [])]);
+    const hoOf = (k) => all.find((h) => (h.item_id || 'L:' + h.loose_id) === k);
+    const entries = [...items.filter((i) => i.holder_id === me).map((item) => ({ item, ho: hoOf(item.id) })), ...loose.map((l) => ({ loose: l, ho: hoOf('L:' + l.id) }))];
+    view.innerHTML = `<p class="step">Wat geef je door? Vink aan en kies daarna de collega.</p><div id="picker"></div><button class="btn ghost" id="hoBackList">Terug</button>`;
+    $('#hoBackList', view).onclick = () => viewHandovers();
+    returnPicker($('#picker', view), { entries, emptyText: 'Er staat niets op jouw naam om door te geven.', backTo: '#/doorgeven', mode: 'handover', preselect: false });
+  };
   const acc = $('#hoAcc', view), dec = $('#hoDec', view);
   const sync = () => { if (acc) { acc.disabled = !sel.size; acc.innerHTML = `${I.check} Akkoord (${sel.size})`; } if (dec) { dec.disabled = !sel.size; dec.textContent = `Weigeren${sel.size ? ` (${sel.size})` : ''}`; } };
   $$('[data-hs]', view).forEach((c) => (c.onchange = () => { c.checked ? sel.add(c.dataset.hs) : sel.delete(c.dataset.hs); sync(); }));
@@ -2342,7 +2365,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=1.0.1');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=1.0.2');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -2373,7 +2396,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=1.0.1');
+    const { mapRows } = await import('./importer.js?v=1.0.2');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2438,7 +2461,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=1.0.1');
+      const { SupabaseStore } = await import('./store/supabase.js?v=1.0.2');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

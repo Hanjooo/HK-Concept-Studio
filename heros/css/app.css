@@ -709,3 +709,14 @@ html { overflow-x: clip; }
 .photo-only span { display: flex; flex-direction: column; }
 .photo-only small { font-weight: 400; color: var(--muted); }
 .link-sp { margin-top: 8px; width: auto; }
+.action.slim { min-height: 84px; padding: 14px 20px; }
+.action.slim .ic { width: 50px; height: 50px; }
+.action.slim .ic svg { width: 26px; height: 26px; }
+.action.slim strong { font-size: 1.15rem; }
+.pick-office { background: var(--card); border-radius: var(--radius); margin-top: 10px; overflow: hidden; }
+.pick-office > summary { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; min-height: 54px; cursor: pointer; list-style: none; font-weight: 700; color: var(--ink-2); }
+.pick-office > summary::-webkit-details-marker { display: none; }
+.pick-office > summary::after { content: '▾'; margin-left: 8px; color: var(--muted); }
+.pick-office[open] > summary::after { content: '▴'; }
+.pick-office .pick-users { margin-top: 0; border-radius: 0; border-top: 1px solid var(--line); }
+.pick-empty { padding: 14px 16px; }
