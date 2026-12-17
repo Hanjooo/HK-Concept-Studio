@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.8.2';
-import { LocalStore } from './store/local.js?v=0.8.2';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.8.2';
-import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.8.2';
-import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.8.2';
+import { CONFIG } from './config.js?v=0.8.3';
+import { LocalStore } from './store/local.js?v=0.8.3';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.8.3';
+import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.8.3';
+import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.8.3';
 
-export const APP_VERSION = '0.8.2';
+export const APP_VERSION = '0.8.3';
 const app = document.getElementById('app');
 let store;
 
@@ -195,7 +195,7 @@ function viewHome() {
     const hp = $('#homeProjects'); if (!hp || !mine.length) return;
     hp.innerHTML = `<div class="home-proj"><div class="label" style="margin:0 0 8px">Mijn projecten</div>${mine.map((p) => `
       <a class="proj-card" href="#/project/${esc(p.id)}"><div class="item-name">${esc(p.name)}</div>
-      <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''} · ${p.lines.reduce((m, x) => m + x.qty, 0)} stuks op de paklijst</div></a>`).join('')}</div>`;
+      <div class="item-sub">${p.werkbon ? 'Werkbon ' + esc(p.werkbon) + ' · ' : ''}${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''} · ${p.lines.reduce((m, x) => m + x.qty, 0)} stuks op de paklijst</div></a>`).join('')}</div>`;
   }).catch(() => {});
 }
 
@@ -305,7 +305,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.8.2');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.8.3');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -346,7 +346,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.8.2');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.8.3');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -883,6 +883,7 @@ async function viewProjects(arg) {
     const others = list.filter((p) => !p.members.includes(store.user.id));
     const card = (p) => { const late = isLate(p) && outCount[p.id]; return `<a class="proj-card ${late ? 'is-late' : ''}" href="#/project/${esc(p.id)}">
         <div class="item-name">${esc(p.name)} ${late ? lateTag() : ''}</div>
+        ${p.werkbon ? `<div class="item-sub">Werkbon ${esc(p.werkbon)}</div>` : ''}
         <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}${p.address ? ` · ${esc(p.address)}` : p.location_text ? ` · ${esc(p.location_text)}` : ''}</div>
         <div class="item-sub">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'} · ${p.lines.reduce((n, l) => n + l.qty, 0)} op de paklijst${outCount[p.id] ? ` · ${outCount[p.id]} uitstaand` : ''}</div></a>`; };
     $('#plist', view).innerHTML = (status === 'open' && mine.length ? `<h3 class="section">Mijn projecten</h3><div class="proj-grid">${mine.map(card).join('')}</div>` : '')
@@ -933,7 +934,7 @@ async function viewProjectEdit(id) {
   const p = src && copyOf ? { ...src, id: null, name: 'Kopie van ' + src.name, starts_on: null, ends_on: null, lines: src.lines.map((l) => ({ ...l, id: undefined })) } : src;
   const namen = [...new Set([...NAMEN.filter((n) => n !== 'Sluiting'), 'Sluiting', ...items.map((i) => parseSoort(i.soort).naam).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'nl'));
   const available = items.filter((i) => i.status === 'beschikbaar');
-  const st = { name: p?.name || '', location_text: p?.location_text || '', starts_on: p?.starts_on || new Date().toISOString().slice(0, 10), ends_on: p?.ends_on || '', notes: p?.notes || '',
+  const st = { name: p?.name || '', werkbon: copyOf ? '' : p?.werkbon || '', location_text: p?.location_text || '', starts_on: p?.starts_on || new Date().toISOString().slice(0, 10), ends_on: p?.ends_on || '', notes: p?.notes || '',
     address: p?.address || '', lat: p?.lat ?? null, lng: p?.lng ?? null, geoFor: p?.lat != null ? (p?.address || '') : null, geoLabel: '',
     members: new Set(p?.members || []),
     lines: (p?.lines || []).map((l) => { const lp = lineParts(l); return { id: l.id, kind: l.kind, naam: lp.naam, wll: numIn(lp.wll_t), wl: numIn(lp.wl_m), qty: l.qty, description: l.description || '' }; }) };
@@ -943,6 +944,7 @@ async function viewProjectEdit(id) {
   view.innerHTML = `
     <form id="pf" class="card">
       <label class="field"><span>Projectnaam</span><input class="input" name="name" required maxlength="80" value="${esc(st.name)}" placeholder="Bijv. Hijswerk haven Moerdijk"></label>
+      <label class="field"><span>Werkbonnummer Cleverdesk (optioneel)</span><input class="input" name="werkbon" maxlength="40" value="${esc(st.werkbon)}" placeholder="Bijv. WB-24581" autocomplete="off"></label>
       <label class="field"><span>Klant / locatie</span><input class="input" name="location_text" maxlength="120" value="${esc(st.location_text)}"></label>
       <label class="field"><span>Adres (optioneel, voor de kaart en route)</span><input class="input" name="address" id="addr" maxlength="200" value="${esc(st.address)}" placeholder="Bijv. Middenweg 2, Moerdijk" autocomplete="off"></label>
       <div class="small" id="geo" style="margin:-6px 2px 12px"></div>
@@ -968,7 +970,7 @@ async function viewProjectEdit(id) {
     <div id="err"></div>
     <button id="save" class="btn red big" style="margin-top:18px">${isNew ? 'Project aanmaken' : 'Opslaan'}</button>`;
   const f = $('#pf', view);
-  f.oninput = () => { const d = new FormData(f); st.name = d.get('name'); st.location_text = d.get('location_text'); st.starts_on = d.get('starts_on'); st.ends_on = d.get('ends_on'); st.notes = d.get('notes'); st.address = d.get('address'); };
+  f.oninput = () => { const d = new FormData(f); st.name = d.get('name'); st.werkbon = d.get('werkbon'); st.location_text = d.get('location_text'); st.starts_on = d.get('starts_on'); st.ends_on = d.get('ends_on'); st.notes = d.get('notes'); st.address = d.get('address'); };
   const geoInfo = () => { const g = $('#geo', view); if (!g) return;
     g.innerHTML = !st.address.trim() ? '' : st.geoFor === st.address.trim() && st.lat != null ? `<span class="${st.geoExact === false ? 'warn-text' : 'ok-text'}">${st.geoExact === false ? 'Ongeveer gevonden' : 'Gevonden op de kaart'}</span>${st.geoLabel ? ` <span class="muted">· ${esc(st.geoLabel)}${st.geoExact === false ? ' (huisnummer niet gevonden; de pin staat op de straat of plaats)' : ''}</span>` : ''}`
       : st.geoFor === st.address.trim() ? '<span class="warn-text">Adres niet gevonden op de kaart.</span> <span class="muted">Opslaan kan wel; controleer straat en plaats.</span>' : '<span class="muted">Wordt bij opslaan op de kaart gezet.</span>'; };
@@ -1099,7 +1101,7 @@ async function viewProjectEdit(id) {
     if (st.address.trim() && st.geoFor !== st.address.trim()) await doGeo();
     const hasPos = st.address.trim() && st.geoFor === st.address.trim() && st.lat != null;
     try {
-      const pid = await store.saveProject({ id: isNew ? null : id, name: st.name, location_text: st.location_text, starts_on: st.starts_on, ends_on: st.ends_on || null, notes: st.notes,
+      const pid = await store.saveProject({ id: isNew ? null : id, name: st.name, werkbon: (st.werkbon || '').trim(), _hadWerkbon: !!p?.werkbon && !copyOf, location_text: st.location_text, starts_on: st.starts_on, ends_on: st.ends_on || null, notes: st.notes,
         address: st.address.trim() || null, lat: hasPos ? st.lat : null, lng: hasPos ? st.lng : null, members: [...st.members], lines });
       toast(isNew ? 'Project aangemaakt' : 'Project opgeslagen');
       location.hash = `#/project/${pid}`;
@@ -1127,6 +1129,7 @@ async function viewProject(id) {
     <div class="proj-head">
       <div class="small muted">${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}${p.location_text ? ` · ${esc(p.location_text)}` : ''}${open ? '' : ' · <b>afgerond</b>'}</div>
       <h2 class="page" style="margin:2px 0 4px">${esc(p.name)}</h2>
+      ${p.werkbon ? `<div class="wb-tag">Werkbon ${esc(p.werkbon)}</div>` : ''}
       <div class="small muted">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'}</div>
       ${p.address ? `<div class="addr-row">${I.pin}<span>${esc(p.address)}</span><a class="btn ghost small" href="${esc(routeUrl(p))}" target="_blank" rel="noopener">Route</a></div>
         ${p.lat != null ? '<div class="map-box mini" id="pmini"></div>' : ''}` : ''}
@@ -1407,7 +1410,7 @@ async function projectsMap(el, list, names, outCount) {
     const map = makeMap(L, $('#pmap', el));
     const pts = withPos.map((p) => {
       const late = isLate(p) && outCount[p.id];
-      L.marker([p.lat, p.lng], { icon: pinIcon(L, late) }).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}<br>
+      L.marker([p.lat, p.lng], { icon: pinIcon(L, late) }).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${p.werkbon ? 'Werkbon ' + esc(p.werkbon) + '<br>' : ''}${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}<br>
         ${esc(p.members.map((m) => names[m] || '?').join(', ') || 'Nog niemand ingepland')}<br>${outCount[p.id] ? `${outCount[p.id]} uitstaand${late ? ' · <b style="color:#C8102E">te laat</b>' : ''}<br>` : ''}
         <a href="#/project/${esc(p.id)}">Open project</a> · <a href="${esc(routeUrl(p))}" target="_blank" rel="noopener">Route</a>`);
       return [p.lat, p.lng];
@@ -1430,7 +1433,7 @@ function viewWhere() {
         ${item.status === 'beschikbaar' ? notice('ok', `Beschikbaar in ${item.location || store.location}.`, '') : ''}
         ${item.status === 'quarantaine' ? notice('warn', 'In quarantaine bij kantoor.', ' Wacht op controle.') : ''}
         ${item.status === 'uitgegeven' ? notice('info', `Bij ${item.holder_name || 'onbekend'}`, ` sinds ${fmtDateTime(item.status_since)}${p ? `, voor project ${p.name}` : ''}.`) : ''}
-        ${p ? `<a class="proj-card" href="#/project/${esc(p.id)}" style="margin-top:12px"><div class="item-name">${esc(p.name)}</div><div class="item-sub">${esc(fmtDay(p.starts_on))}${p.address ? ' · ' + esc(p.address) : p.location_text ? ' · ' + esc(p.location_text) : ''}</div></a>` : ''}
+        ${p ? `<a class="proj-card" href="#/project/${esc(p.id)}" style="margin-top:12px"><div class="item-name">${esc(p.name)}</div><div class="item-sub">${p.werkbon ? 'Werkbon ' + esc(p.werkbon) + ' · ' : ''}${esc(fmtDay(p.starts_on))}${p.address ? ' · ' + esc(p.address) : p.location_text ? ' · ' + esc(p.location_text) : ''}</div></a>` : ''}
         ${sp ? `<h3 class="section">Laatst gezien</h3><div class="card spot">${sp.photo_path ? `<span class="thumb-lg" data-lphoto="${esc(sp.photo_path)}"></span>` : ''}<div class="main"><span class="place-tag">${esc(PLACES[sp.place] || sp.place)}</span>${sp.note ? `<div class="spot-note">${esc(sp.note)}</div>` : ''}<div class="small muted">${esc(sp.created_by_name)} · ${esc(fmtDateTime(sp.created_at))}</div></div></div>` : ''}
         <button class="btn red big" id="again" style="margin-top:16px">${I.search} Ander nummer zoeken</button>
         <a class="btn ghost" href="#/item/${esc(item.id)}">Geschiedenis van dit artikel</a>`;
@@ -1477,7 +1480,7 @@ async function viewLabels(id) {
       const sz = LABEL_SIZES[st.size];
       $('#lprev', view).innerHTML = Array.from({ length: st.n }, (_, i) => `
         <div class="qr-label" style="width:${sz.w}mm;height:${sz.h}mm"><div class="qr">${svg}</div>
-          <div class="qr-tx"><div class="qr-brand">HEROS · krat</div><div class="qr-name">${esc(p.name)}</div><div class="qr-sub">${esc(fmtDay(p.starts_on))}${st.n > 1 ? ` · ${i + 1}/${st.n}` : ''}</div></div></div>`).join('');
+          <div class="qr-tx"><div class="qr-brand">HEROS · krat</div><div class="qr-name">${esc(p.name)}</div><div class="qr-sub">${p.werkbon ? 'WB ' + esc(p.werkbon) + ' · ' : ''}${esc(fmtDay(p.starts_on))}${st.n > 1 ? ` · ${i + 1}/${st.n}` : ''}</div></div></div>`).join('');
       let ps = document.getElementById('label-page'); if (!ps) { ps = document.createElement('style'); ps.id = 'label-page'; document.head.appendChild(ps); }
       ps.textContent = `@media print { @page { size: ${sz.w}mm ${sz.h}mm; margin: 0; } }`;
     } catch (e) { $('#lerr', view).innerHTML = notice('error', errMsg(e)); }
@@ -1862,7 +1865,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.8.2');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.8.3');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -1886,7 +1889,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.8.2');
+    const { mapRows } = await import('./importer.js?v=0.8.3');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -1948,7 +1951,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.8.2');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.8.3');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

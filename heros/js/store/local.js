@@ -1,8 +1,8 @@
 // LOKALE DEMO-OPSLAG (IndexedDB in de browser van dit ene toestel).
 // Let op: deze gegevens worden NIET gedeeld met andere telefoons.
 // Voor gedeeld gebruik: zie supabase.js en README.md.
-import { normalizeSp } from '../sp.js?v=0.8.2';
-import { uid } from '../util.js?v=0.8.2';
+import { normalizeSp } from '../sp.js?v=0.8.3';
+import { uid } from '../util.js?v=0.8.3';
 
 const DB_NAME = 'heros-materiaal-demo';
 const DB_VERSION = 3;
@@ -283,7 +283,7 @@ export class LocalStore {
     const old = p.id ? await this._get('projects', p.id) : null;
     const rec = {
       id: old?.id || uid(), name: p.name.trim(), location_text: p.location_text?.trim() || null, starts_on: p.starts_on || null,
-      notes: p.notes?.trim() || null, ends_on: p.ends_on || null, address: p.address?.trim() || null, lat: p.lat ?? null, lng: p.lng ?? null, status: old?.status || 'open', created_by: old?.created_by || this.user.id,
+      notes: p.notes?.trim() || null, werkbon: p.werkbon?.trim() || null, ends_on: p.ends_on || null, address: p.address?.trim() || null, lat: p.lat ?? null, lng: p.lng ?? null, status: old?.status || 'open', created_by: old?.created_by || this.user.id,
       created_at: old?.created_at || now, updated_at: now, members: [...new Set(p.members || [])],
       lines: (p.lines || []).map((l, i) => ({ id: l.id || uid(), kind: l.kind, soort: l.soort?.trim() || null, description: l.description?.trim() || null,
         naam: l.naam?.trim() || null, wll_t: l.wll_t ?? null, wl_m: l.wl_m ?? null, qty: Math.max(1, parseInt(l.qty, 10) || 1), sort: i + 1 })),

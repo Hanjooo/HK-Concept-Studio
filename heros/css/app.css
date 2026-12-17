@@ -463,3 +463,4 @@ code { background: #EDEDEF; padding: 1px 5px; border-radius: 5px; font-size: .9e
 input[type=date].input { -webkit-appearance: none; appearance: none; min-width: 0; }
 .chips button svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 2px; }
 .chips button { display: inline-flex; align-items: center; gap: 4px; }
+.wb-tag { display: inline-block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700; font-size: .85rem; background: #EEF0F3; color: var(--ink-2); border-radius: 8px; padding: 3px 9px; margin: 0 0 6px; }

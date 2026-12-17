@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.8.2';
-import { uid } from '../util.js?v=0.8.2';
-import { AppError } from './local.js?v=0.8.2';
+import { normalizeSp, cleanUsername } from '../sp.js?v=0.8.3';
+import { uid } from '../util.js?v=0.8.3';
+import { AppError } from './local.js?v=0.8.3';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {
@@ -203,7 +203,11 @@ export class SupabaseStore {
     if (error) throw toAppError(error);
     return data ? this._proj(data) : null;
   }
-  async saveProject(p) { return this._rpc('admin_save_project', { p }); }
+  async saveProject(p) {
+    const id = await this._rpc('admin_save_project', { p });
+    if ('werkbon' in p && (p.werkbon || p._hadWerkbon)) await this._rpc('admin_set_werkbon', { p_project: id, p_werkbon: p.werkbon || '' });
+    return id;
+  }
   async setProjectStatus(id, status) { return this._rpc('admin_set_project_status', { p_project: id, p_status: status }); }
   async listProjectItems(projectId) {
     const { data, error } = await this.sb.from('items').select('*').eq('project_id', projectId).eq('status', 'uitgegeven');
