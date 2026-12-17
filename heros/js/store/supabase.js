@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.9.0';
-import { uid } from '../util.js?v=0.9.0';
-import { AppError } from './local.js?v=0.9.0';
+import { normalizeSp, cleanUsername } from '../sp.js?v=0.9.1';
+import { uid } from '../util.js?v=0.9.1';
+import { AppError } from './local.js?v=0.9.1';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {
@@ -88,17 +88,29 @@ export class SupabaseStore {
   }
 
   // ---------- Artikelen ----------
-  async listItems({ q = '', status = '' } = {}) {
-    let query = this.sb.from('items').select('*');
-    if (status) query = query.eq('status', status);
-    if (q) {
-      const nq = normalizeSp(q).replace(/[%,()]/g, '');
-      const digits = nq.replace(/^SP(?=\d)/, '');
-      const t = q.replace(/[%,()]/g, '');
-      query = query.or(`sp_norm.ilike.%${digits}%,description.ilike.%${t}%,soort.ilike.%${t}%`);
+  // Supabase geeft maximaal 1000 regels per keer; daarom in pagina's ophalen
+  async _selectAll(build, max = 50000) {
+    const out = [], size = 1000;
+    for (let from = 0; from < max; from += size) {
+      const { data, error } = await build().range(from, from + size - 1);
+      if (error) throw toAppError(error);
+      out.push(...data);
+      if (data.length < size) break;
     }
-    const { data, error } = await query.limit(500);
-    if (error) throw toAppError(error);
+    return out;
+  }
+  async listItems({ q = '', status = '' } = {}) {
+    const data = await this._selectAll(() => {
+      let query = this.sb.from('items').select('*');
+      if (status) query = query.eq('status', status);
+      if (q) {
+        const nq = normalizeSp(q).replace(/[%,()]/g, '');
+        const digits = nq.replace(/^SP(?=\d)/, '');
+        const t = q.replace(/[%,()]/g, '');
+        query = query.or(`sp_norm.ilike.%${digits}%,description.ilike.%${t}%,soort.ilike.%${t}%`);
+      }
+      return query.order('id');
+    });
     return data.sort((a, b) => a.sp_norm.localeCompare(b.sp_norm, 'nl', { numeric: true }));
   }
   async getItem(id) {
@@ -176,8 +188,7 @@ export class SupabaseStore {
 
   // ---------- Import / beheer ----------
   async existingSpNorms() {
-    const { data, error } = await this.sb.from('items').select('sp_norm').limit(10000);
-    if (error) throw toAppError(error);
+    const data = await this._selectAll(() => this.sb.from('items').select('sp_norm').order('sp_norm'));
     return new Set(data.map((d) => d.sp_norm));
   }
   async importItems(mapped, { isTest = true, source = 'import' } = {}) {
