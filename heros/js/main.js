@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.9.5';
-import { LocalStore } from './store/local.js?v=0.9.5';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.5';
-import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.5';
-import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.5';
+import { CONFIG } from './config.js?v=0.9.6';
+import { LocalStore } from './store/local.js?v=0.9.6';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.6';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.6';
+import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.6';
 
-export const APP_VERSION = '0.9.5';
+export const APP_VERSION = '0.9.6';
 const app = document.getElementById('app');
 let store;
 
@@ -302,7 +302,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.9.5');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.9.6');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -343,7 +343,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.9.5');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.9.6');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -1431,12 +1431,15 @@ function loadLeaflet() {
   }));
 }
 const BASE = CONFIG.BASE || null;
-const baseIcon = (L) => L.divIcon({ className: '', html: '<span class="map-base">H</span>', iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -14] });
+// Vestiging: getekend als cirkel (geen stijlbestand nodig) met vast naamlabel
 function addBase(L, map) {
   if (!BASE) return null;
-  L.marker([BASE.lat, BASE.lng], { icon: baseIcon(L), zIndexOffset: 1000 }).addTo(map)
-    .bindPopup(`<b>${esc(BASE.name)}</b><br>${esc(BASE.address)}<br><span style="color:#777">Vestiging</span>`);
-  return [BASE.lat, BASE.lng];
+  const ll = [BASE.lat, BASE.lng];
+  L.circleMarker(ll, { radius: 11, color: '#ffffff', weight: 3, fillColor: '#C8102E', fillOpacity: 1 }).addTo(map)
+    .bindPopup(`<b>${esc(BASE.name)}</b><br>${esc(BASE.address)}<br><span style="color:#777">Vestiging</span>`)
+    .bindTooltip('Heros Moerdijk', { permanent: true, direction: 'right', offset: [12, 0], className: 'base-label' });
+  L.circleMarker(ll, { radius: 4, color: '#ffffff', weight: 0, fillColor: '#ffffff', fillOpacity: 1, interactive: false }).addTo(map);
+  return ll;
 }
 const pinIcon = (L, late) => L.divIcon({ className: '', html: `<span class="map-pin ${late ? 'late' : ''}"></span>`, iconSize: [26, 26], iconAnchor: [13, 26], popupAnchor: [0, -24] });
 function makeMap(L, el) {
@@ -1470,6 +1473,7 @@ async function projectsMap(el, list, names, outCount) {
   const withPos = list.filter((p) => p.lat != null && p.lng != null);
   const without = list.filter((p) => p.lat == null || p.lng == null);
   el.innerHTML = `<div class="map-box" id="pmap"></div>
+    <div class="map-legend">${BASE ? '<span><i class="lg-base"></i>Vestiging Heros Moerdijk</span>' : ''}<span><i class="lg-pin"></i>Klus</span><span><i class="lg-late"></i>Te laat terug</span></div>
     ${without.length ? `<p class="small muted" style="margin:10px 2px">Zonder adres: ${without.map((p) => `<a href="#/project/${esc(p.id)}">${esc(p.name)}</a>`).join(', ')}</p>` : ''}`;
   if (!withPos.length && !BASE) { $('#pmap', el).innerHTML = '<div class="map-empty">Nog geen projecten met een adres. Vul bij "Bewerken" een adres in.</div>'; return; }
   try {
@@ -2025,7 +2029,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.5');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.6');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -2056,7 +2060,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.9.5');
+    const { mapRows } = await import('./importer.js?v=0.9.6');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2118,7 +2122,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.5');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.6');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

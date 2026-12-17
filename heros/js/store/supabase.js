@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.9.5';
-import { uid } from '../util.js?v=0.9.5';
-import { AppError } from './local.js?v=0.9.5';
+import { normalizeSp, cleanUsername } from '../sp.js?v=0.9.6';
+import { uid } from '../util.js?v=0.9.6';
+import { AppError } from './local.js?v=0.9.6';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {

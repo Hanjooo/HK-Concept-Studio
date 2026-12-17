@@ -595,3 +595,11 @@ h2.hello { font-size: 1.55rem; margin: 18px 0 16px; line-height: 1.2; }
 .inv-tools .seg.inv-view button { white-space: nowrap; font-size: .85rem; padding: 0 8px; }
 @media (max-width: 520px) { .inv-tools .seg.inv-view { width: 100%; } }
 .map-base { display: grid; place-items: center; width: 30px; height: 30px; background: #fff; color: var(--red); border: 3px solid var(--red); border-radius: 8px; font-weight: 900; font-size: 15px; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.base-label { background: #fff; border: 0; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); color: #C8102E; font-weight: 800; font-size: 12px; padding: 2px 6px; }
+.base-label::before { display: none; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 2px 0; font-size: .85rem; color: var(--ink-2); }
+.map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.map-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
+.lg-base { background: #C8102E; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #C8102E; }
+.lg-pin { background: #C8102E; border-radius: 50% 50% 50% 0 !important; transform: rotate(-45deg); }
+.lg-late { background: #111; border-radius: 50% 50% 50% 0 !important; transform: rotate(-45deg); }
