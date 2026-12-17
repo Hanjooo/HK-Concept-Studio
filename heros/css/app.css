@@ -126,7 +126,25 @@ textarea.input { min-height: 96px; resize: vertical; font-size: 1.05rem; }
 .notice.info { background: #EEF0F3; color: var(--ink-2); }
 .notice strong { display: block; }
 
-.spinner { width: 22px; height: 22px; border: 3px solid rgba(0,0,0,.15); border-top-color: var(--red); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+/* Laden: het Heros-logo vult zich van links naar rechts (1.0.4) */
+.spinner { position: relative; display: inline-block; width: 1.4em; height: 1.43em; flex: none; vertical-align: middle; font-size: 18px; }
+.spinner::before, .spinner::after { content: ''; position: absolute; inset: 0; background: url('../assets/heros-logo.png') center / contain no-repeat; }
+.spinner::before { filter: grayscale(1); opacity: .22; }
+.spinner::after { animation: heros-fill 1.4s cubic-bezier(.6,.05,.3,1) infinite; }
+@keyframes heros-fill {
+  0% { clip-path: inset(0 100% 0 0); opacity: 1; }
+  55% { clip-path: inset(0 0 0 0); opacity: 1; }
+  80% { clip-path: inset(0 0 0 0); opacity: 1; }
+  100% { clip-path: inset(0 0 0 0); opacity: 0; }
+}
+.btn .spinner { font-size: 16px; }
+.btn.red .spinner::before, .btn.red .spinner::after { filter: brightness(0) invert(1); }
+.btn.red .spinner::before { opacity: .3; }
+.empty:has(> .spinner) { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px 18px; }
+.empty > .spinner { font-size: 40px; }
+.boot img { animation: heros-pulse 1.4s ease-in-out infinite; }
+@keyframes heros-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .spinner::after { animation: none; } .boot img { animation: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 #toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translateX(-50%) translateY(20px); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 14px; opacity: 0; transition: .2s; pointer-events: none; z-index: 50; max-width: calc(100% - 40px); text-align: center; }
