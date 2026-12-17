@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=1.0.2';
-import { LocalStore } from './store/local.js?v=1.0.2';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=1.0.2';
-import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=1.0.2';
-import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=1.0.2';
+import { CONFIG } from './config.js?v=1.0.3';
+import { LocalStore } from './store/local.js?v=1.0.3';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=1.0.3';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=1.0.3';
+import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=1.0.3';
 
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.0.3';
 const app = document.getElementById('app');
 let store;
 
@@ -327,7 +327,7 @@ function findStep(view, { stepText, onFound, compact = false, keepLive = false }
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=1.0.2');
+      const { readText, toCanvas } = await import('./paddle.js?v=1.0.3');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -368,7 +368,7 @@ function findStep(view, { stepText, onFound, compact = false, keepLive = false }
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=1.0.2');
+      const { readText, loadEngine } = await import('./paddle.js?v=1.0.3');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -648,10 +648,11 @@ async function returnPicker(view, { entries, emptyText, backTo, projects = null,
   const order = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : (pm[a].starts_on || '').localeCompare(pm[b].starts_on || '')));
   view.innerHTML = `
     ${order.map((g, gi) => { const p = pm[g]; const list = groups.get(g); return `
-      <div class="ret-group">
+      <div class="ret-group ${p ? 'is-proj' : 'is-los'}">
         <label class="ret-ghead"><input type="checkbox" data-gsel="${gi}">
-          <span class="main"><span class="item-name">${p ? esc(p.name) : 'Los (geen project)'}</span>
-          <span class="item-sub">${list.length} stuk${list.length === 1 ? '' : 's'}${p ? ` · ${esc(fmtDay(p.starts_on))}` : ''}</span></span>
+          <span class="rg-ic">${p ? I.clipboard : I.box}</span>
+          <span class="main"><span class="rg-eyebrow">${p ? 'Project' : 'Zonder project'}</span><span class="item-name">${p ? esc(p.name) : 'Losse items'}</span>
+          <span class="item-sub">${list.length} stuk${list.length === 1 ? '' : 's'}${p ? ` · ${esc(fmtDay(p.starts_on))}${p.werkbon ? ` · werkbon ${esc(p.werkbon)}` : ''}` : ' · niet aan een klus gekoppeld'}</span></span>
           ${p && isLate(p) ? lateTag() : ''}</label>
         <div class="list checklist" data-g="${gi}">${list.map((e) => pickerRow(e, entryKey(e))).join('')}</div>
       </div>`; }).join('')}
@@ -2365,7 +2366,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=1.0.2');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=1.0.3');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -2396,7 +2397,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=1.0.2');
+    const { mapRows } = await import('./importer.js?v=1.0.3');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2461,7 +2462,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=1.0.2');
+      const { SupabaseStore } = await import('./store/supabase.js?v=1.0.3');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

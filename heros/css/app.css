@@ -720,3 +720,18 @@ html { overflow-x: clip; }
 .pick-office[open] > summary::after { content: '▴'; }
 .pick-office .pick-users { margin-top: 0; border-radius: 0; border-top: 1px solid var(--line); }
 .pick-empty { padding: 14px 16px; }
+/* 1.0.3: projecten en losse items duidelijk uit elkaar */
+.ret-group { border-radius: var(--radius); overflow: hidden; background: var(--card); border: 2px solid var(--line); }
+.ret-group + .ret-group { margin-top: 18px; }
+.ret-group .ret-ghead { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.ret-group.is-proj { border-color: #F1B8C2; }
+.ret-group.is-proj .ret-ghead { background: var(--red-tint); }
+.ret-group.is-los { border-style: dashed; border-color: #C9C9CE; }
+.ret-group.is-los .ret-ghead { background: #EDEDEF; }
+.ret-group .rg-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: #fff; }
+.ret-group .rg-ic svg { width: 22px; height: 22px; }
+.ret-group.is-proj .rg-ic { color: var(--red); }
+.ret-group.is-los .rg-ic { color: var(--ink-2); }
+.rg-eyebrow { font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--red); }
+.is-los .rg-eyebrow { color: var(--ink-2); }
+.ret-group .list { border-radius: 0; }
