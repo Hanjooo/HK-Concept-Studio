@@ -461,3 +461,5 @@ code { background: #EDEDEF; padding: 1px 5px; border-radius: 5px; font-size: .9e
 .two-col > .field { min-width: 0; }
 .two-col .input { width: 100%; min-width: 0; box-sizing: border-box; }
 input[type=date].input { -webkit-appearance: none; appearance: none; min-width: 0; }
+.chips button svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 2px; }
+.chips button { display: inline-flex; align-items: center; gap: 4px; }
