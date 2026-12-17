@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.6.1';
-import { uid } from '../util.js?v=0.6.1';
-import { AppError } from './local.js?v=0.6.1';
+import { normalizeSp, cleanUsername } from '../sp.js?v=0.6.2';
+import { uid } from '../util.js?v=0.6.2';
+import { AppError } from './local.js?v=0.6.2';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {
@@ -25,8 +25,9 @@ function toAppError(error) {
 }
 
 export class SupabaseStore {
-  constructor({ url, anonKey, location, bucket = 'retourfotos', loginDomain = '' }) {
+  constructor({ url, anonKey, location, bucket = 'retourfotos', loginDomain = '', usersFunction = 'gebruikers' }) {
     this.loginDomain = loginDomain;
+    this.usersFunction = usersFunction;
     this.mode = 'supabase';
     this.cfg = { url, anonKey };
     this.location = location;
@@ -232,7 +233,7 @@ export class SupabaseStore {
   // ---------- Medewerkers (aanmaken/wachtwoord via Edge Function "gebruikers") ----------
   async deleteUser(id) { return this._rpc('admin_delete_user', { p_user: id }); }
   async _users(body) {
-    const { data, error } = await this.sb.functions.invoke('gebruikers', { body: { ...body, login_domain: this.loginDomain } });
+    const { data, error } = await this.sb.functions.invoke(this.usersFunction, { body: { ...body, login_domain: this.loginDomain } });
     if (error) {
       let msg = error.message || 'Onbekende fout';
       try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch {}

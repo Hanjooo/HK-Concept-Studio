@@ -11,6 +11,9 @@ export const CONFIG = {
   // Gebruikersnamen (jan.devries) worden intern gebruikersnaam@LOGIN_DOMAIN.
   // Moet gelijk zijn aan LOGIN_DOMAIN in tools/maak_accounts.py.
   LOGIN_DOMAIN: 'gebruiker.hkconceptstudio.com',
+  // Webadres (slug) van de Edge Function voor collega aanmaken / wachtwoord resetten.
+  // In het Supabase-dashboard heet hij "gebruikers", het adres is .../functions/v1/smart-task
+  USERS_FUNCTION: 'smart-task',
   LOCATION: 'Moerdijk',
   PHOTO_BUCKET: 'retourfotos',
 };
