@@ -290,3 +290,40 @@ code { background: #EDEDEF; padding: 1px 5px; border-radius: 5px; font-size: .9e
 .scan-busy > div { flex: 1; }
 .scan-busy .btn { flex: none; margin: 0; }
 #liveStop { margin-top: 10px; }
+
+/* ---------- 0.6: projecten, paklijst, kratten, gebruikers ---------- */
+.tabbar a { font-size: .74rem; }
+.proj-grid { display: grid; gap: 10px; }
+.proj-card { display: block; background: var(--card); border-radius: 18px; padding: 14px 16px; text-decoration: none; color: inherit; border: 2px solid transparent; }
+.proj-card:active, .proj-card:hover { border-color: var(--red-tint); }
+.proj-card .item-name { font-weight: 700; font-size: 1.08rem; }
+.proj-card .item-sub { color: var(--muted); font-size: .88rem; margin-top: 2px; }
+.home-proj { margin: 0 0 18px; display: grid; gap: 10px; }
+.proj-head { background: var(--card); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px; }
+.pack { display: grid; gap: 10px; }
+.pack-line { padding: 14px 16px; }
+.pack-line + .pack-line { margin-top: 0; }
+.pack-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pack-top .item-name { font-weight: 700; font-size: 1.05rem; }
+.count { background: var(--amber-tint); color: var(--amber); font-weight: 800; border-radius: 999px; padding: 3px 10px; font-size: .9rem; white-space: nowrap; }
+.count.ok { background: var(--green-tint); color: var(--green); }
+.pack-got { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.pack-got:empty { display: none; }
+.pack-line .btn.small { margin-top: 10px; width: 100%; }
+.sp-chip { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .85rem; font-weight: 700; background: #EEF0F3; color: var(--ink-2); border-radius: 8px; padding: 4px 9px; text-decoration: none; }
+.thumb-sm, .thumb-lg { display: inline-block; width: 44px; height: 44px; border-radius: 10px; background: #E6E6EA; overflow: hidden; flex: none; cursor: pointer; }
+.thumb-lg { width: 72px; height: 72px; border-radius: 12px; }
+.thumb-sm img, .thumb-lg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.loose-card { display: flex; gap: 14px; align-items: center; }
+.loose-card .item-name { font-weight: 700; font-size: 1.1rem; }
+.line-row { display: grid; grid-template-columns: 72px 18px 1fr 44px; gap: 8px; align-items: center; padding: 10px 12px; }
+.line-row + .line-row { margin-top: 8px; }
+.line-row .qty { text-align: center; padding: 8px 4px; }
+.line-row .times { color: var(--muted); font-weight: 700; text-align: center; }
+.line-row .iconbtn { width: 40px; height: 40px; font-size: 1rem; color: var(--muted); }
+.line-row .line-meta { grid-column: 1 / -1; margin-top: -2px; }
+.user-row { flex-wrap: wrap; }
+.user-actions { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; padding-left: 56px; }
+.user-actions .btn.small { width: auto; margin: 0; }
+.btn.danger { color: var(--red); border-color: var(--red-tint); }
+@media (min-width: 960px) { .proj-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } .home-proj { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } .home-proj .label { grid-column: 1 / -1; } }

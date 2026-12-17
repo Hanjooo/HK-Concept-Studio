@@ -1,11 +1,11 @@
 // LOKALE DEMO-OPSLAG (IndexedDB in de browser van dit ene toestel).
 // Let op: deze gegevens worden NIET gedeeld met andere telefoons.
 // Voor gedeeld gebruik: zie supabase.js en README.md.
-import { normalizeSp } from '../sp.js?v=0.5.3';
-import { uid } from '../util.js?v=0.5.3';
+import { normalizeSp } from '../sp.js?v=0.6.0';
+import { uid } from '../util.js?v=0.6.0';
 
 const DB_NAME = 'heros-materiaal-demo';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const SESSION_KEY = 'heros.demo.session';
 
 const DEMO_USERS = [
@@ -37,13 +37,17 @@ export class LocalStore {
       const r = indexedDB.open(DB_NAME, DB_VERSION);
       r.onupgradeneeded = () => {
         const db = r.result;
-        db.createObjectStore('users', { keyPath: 'id' });
-        const items = db.createObjectStore('items', { keyPath: 'id' });
-        items.createIndex('sp_norm', 'sp_norm', { unique: true });
-        const tx = db.createObjectStore('transactions', { keyPath: 'id' });
-        tx.createIndex('item_id', 'item_id');
-        tx.createIndex('user_id', 'user_id');
-        db.createObjectStore('photos', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('users')) {
+          db.createObjectStore('users', { keyPath: 'id' });
+          const items = db.createObjectStore('items', { keyPath: 'id' });
+          items.createIndex('sp_norm', 'sp_norm', { unique: true });
+          const tx = db.createObjectStore('transactions', { keyPath: 'id' });
+          tx.createIndex('item_id', 'item_id');
+          tx.createIndex('user_id', 'user_id');
+        }
+        if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('loose')) db.createObjectStore('loose', { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error || new Error('Lokale opslag niet beschikbaar (privévenster?).'));
@@ -56,7 +60,7 @@ export class LocalStore {
     const sid = localStorage.getItem(SESSION_KEY);
     if (sid) {
       const u = await this._get('users', sid);
-      if (u && u.active) this.user = u; else localStorage.removeItem(SESSION_KEY);
+      if (u && u.active && !u.deleted) this.user = u; else localStorage.removeItem(SESSION_KEY);
     }
   }
 
@@ -67,7 +71,7 @@ export class LocalStore {
   _requireAdmin() { this._requireUser(); if (this.user.role !== 'admin') throw new AppError('FORBIDDEN', 'Alleen kantoor/admin mag dit.'); }
 
   // ---------- Inloggen ----------
-  async loginOptions() { return (await this._all('users')).filter((u) => u.active); }
+  async loginOptions() { return (await this._all('users')).filter((u) => u.active && !u.deleted); }
   async loginDemo(userId) {
     const u = await this._get('users', userId);
     if (!u || !u.active) throw new AppError('AUTH', 'Account niet gevonden of gedeactiveerd.');
@@ -78,7 +82,7 @@ export class LocalStore {
   async logout() { this.user = null; localStorage.removeItem(SESSION_KEY); }
 
   // ---------- Gebruikers ----------
-  async listUsers() { this._requireAdmin(); return (await this._all('users')).sort((a, b) => a.name.localeCompare(b.name)); }
+  async listUsers() { this._requireUser(); return (await this._all('users')).filter((u) => !u.deleted).sort((a, b) => a.name.localeCompare(b.name)); }
   async userNames() { const m = {}; (await this._all('users')).forEach((u) => (m[u.id] = u.name)); return m; }
   async addUser({ name, role }) {
     this._requireAdmin();
@@ -103,7 +107,7 @@ export class LocalStore {
     let items = await this._all('items');
     const nq = q ? normalizeSp(q) : '';
     const tq = q.trim().toLowerCase();
-    if (q) items = items.filter((i) => i.sp_norm.includes(nq.replace(/^SP(?=\d)/, '')) || i.sp_norm.includes(nq) || (i.description || '').toLowerCase().includes(tq));
+    if (q) items = items.filter((i) => i.sp_norm.includes(nq.replace(/^SP(?=\d)/, '')) || i.sp_norm.includes(nq) || (i.description || '').toLowerCase().includes(tq) || (i.soort || '').toLowerCase().includes(tq));
     if (status) items = items.filter((i) => i.status === status);
     return items.sort((a, b) => a.sp_norm.localeCompare(b.sp_norm, 'nl', { numeric: true }));
   }
@@ -138,13 +142,14 @@ export class LocalStore {
     };
   }
 
-  async issueItem(itemId) {
+  async issueItem(itemId, { projectId = null } = {}) {
     this._requireUser();
+    if (projectId) { const p = await this._get('projects', projectId); if (!p || p.status !== 'open') throw new AppError('VALIDATION', 'Project bestaat niet of is afgerond.'); }
     return this._mutate(itemId, (item) => {
       if (item.status === 'uitgegeven') throw new AppError('NOT_AVAILABLE', 'Dit artikel is al uitgegeven en nog niet retour gemeld.');
       if (item.status === 'quarantaine') throw new AppError('QUARANTINE', 'Dit artikel staat in quarantaine en mag niet worden uitgegeven.');
-      const tx = this._newTx(item, 'uitgifte', { new_status: 'uitgegeven' });
-      return { tx, item: { ...item, status: 'uitgegeven', holder_id: this.user.id, holder_name: this.user.name, status_since: tx.created_at, updated_at: tx.created_at } };
+      const tx = this._newTx(item, 'uitgifte', { new_status: 'uitgegeven', project_id: projectId });
+      return { tx, item: { ...item, status: 'uitgegeven', holder_id: this.user.id, holder_name: this.user.name, project_id: projectId, status_since: tx.created_at, updated_at: tx.created_at } };
     });
   }
 
@@ -156,8 +161,8 @@ export class LocalStore {
     return this._mutate(itemId, (item) => {
       if (item.status !== 'uitgegeven') throw new AppError('NOT_ISSUED', `Dit artikel staat niet als uitgegeven (status: ${item.status}). Retour is niet geregistreerd.`);
       const newStatus = condition === 'in_orde' ? 'beschikbaar' : 'quarantaine';
-      const tx = this._newTx(item, 'retour', { condition, note: note || null, photo_ref: uid(), new_status: newStatus });
-      return { tx, item: { ...item, status: newStatus, holder_id: null, holder_name: null, status_since: tx.created_at, updated_at: tx.created_at } };
+      const tx = this._newTx(item, 'retour', { condition, note: note || null, photo_ref: uid(), new_status: newStatus, project_id: item.project_id || null });
+      return { tx, item: { ...item, status: newStatus, holder_id: null, holder_name: null, project_id: null, status_since: tx.created_at, updated_at: tx.created_at } };
     }, { photoBlob });
   }
 
@@ -168,7 +173,7 @@ export class LocalStore {
     onProgress?.('Foto opslaan op dit toestel…');
     return this._mutate(itemId, (item) => {
       const tx = this._newTx(item, 'schademelding', { condition: 'beschadigd', note: note.trim(), photo_ref: uid(), new_status: 'quarantaine' });
-      return { tx, item: { ...item, status: 'quarantaine', holder_id: null, holder_name: null, status_since: tx.created_at, updated_at: tx.created_at } };
+      return { tx, item: { ...item, status: 'quarantaine', holder_id: null, holder_name: null, project_id: null, status_since: tx.created_at, updated_at: tx.created_at } };
     }, { photoBlob });
   }
 
@@ -180,7 +185,7 @@ export class LocalStore {
       if (item.status === newStatus) throw new AppError('VALIDATION', 'Artikel heeft deze status al.');
       const tx = this._newTx(item, 'statuswijziging', { note: reason.trim(), new_status: newStatus });
       const keepHolder = newStatus === 'uitgegeven';
-      return { tx, item: { ...item, status: newStatus, holder_id: keepHolder ? item.holder_id : null, holder_name: keepHolder ? item.holder_name : null, status_since: tx.created_at, updated_at: tx.created_at } };
+      return { tx, item: { ...item, status: newStatus, holder_id: keepHolder ? item.holder_id : null, holder_name: keepHolder ? item.holder_name : null, project_id: keepHolder ? item.project_id : null, status_since: tx.created_at, updated_at: tx.created_at } };
     });
   }
 
@@ -214,7 +219,7 @@ export class LocalStore {
     let added = 0;
     for (const m of mapped) {
       const item = {
-        id: uid(), sp_original: m.sp_original, sp_norm: m.sp_norm, description: m.description, wll_kg: m.wll_kg,
+        id: uid(), sp_original: m.sp_original, sp_norm: m.sp_norm, description: m.description, soort: m.soort || null, wll_kg: m.wll_kg,
         inspected_on: m.inspected_on, debtor: m.debtor, customer_ref: m.customer_ref, extra: m.extra || {},
         location: this.location, status: 'beschikbaar', holder_id: null, holder_name: null,
         is_test: !!isTest, source, created_at: now, updated_at: now, status_since: now,
@@ -241,6 +246,102 @@ export class LocalStore {
     await txDone(tx);
     return { removed: test.length };
   }
+
+  // ---------- Soorten ----------
+  async setSoort(list) {
+    this._requireAdmin();
+    const tx = this.db.transaction('items', 'readwrite'); const st = tx.objectStore('items');
+    for (const { id, soort } of list) { const it = await req(st.get(id)); if (it) st.put({ ...it, soort: (soort || '').trim() || null, updated_at: new Date().toISOString() }); }
+    await txDone(tx);
+    return list.length;
+  }
+
+  // ---------- Projecten ----------
+  async listProjects({ status = '' } = {}) {
+    this._requireUser();
+    let list = await this._all('projects');
+    if (status) list = list.filter((p) => p.status === status);
+    return list.sort((a, b) => (a.starts_on || '9').localeCompare(b.starts_on || '9') || a.name.localeCompare(b.name));
+  }
+  async getProject(id) { this._requireUser(); return this._get('projects', id); }
+  async saveProject(p) {
+    this._requireAdmin();
+    if (!p.name?.trim()) throw new AppError('VALIDATION', 'Projectnaam is verplicht.');
+    const now = new Date().toISOString();
+    const old = p.id ? await this._get('projects', p.id) : null;
+    const rec = {
+      id: old?.id || uid(), name: p.name.trim(), location_text: p.location_text?.trim() || null, starts_on: p.starts_on || null,
+      notes: p.notes?.trim() || null, status: old?.status || 'open', created_by: old?.created_by || this.user.id,
+      created_at: old?.created_at || now, updated_at: now, members: [...new Set(p.members || [])],
+      lines: (p.lines || []).map((l, i) => ({ id: l.id || uid(), kind: l.kind, soort: l.soort?.trim() || null, description: l.description?.trim() || null, qty: Math.max(1, parseInt(l.qty, 10) || 1), sort: i + 1 })),
+    };
+    const tx = this.db.transaction('projects', 'readwrite'); tx.objectStore('projects').put(rec); await txDone(tx);
+    return rec.id;
+  }
+  async setProjectStatus(id, status) {
+    this._requireAdmin();
+    const tx = this.db.transaction('projects', 'readwrite'); const st = tx.objectStore('projects');
+    const p = await req(st.get(id)); if (!p) throw new AppError('NOT_FOUND', 'Project niet gevonden.');
+    st.put({ ...p, status, updated_at: new Date().toISOString() }); await txDone(tx);
+  }
+  async listProjectItems(projectId) { return (await this._all('items')).filter((i) => i.project_id === projectId && i.status === 'uitgegeven'); }
+
+  // ---------- Kratten / losse spullen ----------
+  async listLoose({ projectId, userId, open } = {}) {
+    this._requireUser();
+    let l = await this._all('loose');
+    if (projectId) l = l.filter((x) => x.project_id === projectId);
+    if (userId) l = l.filter((x) => x.issued_by === userId);
+    if (open) l = l.filter((x) => !x.returned_at);
+    return l.sort((a, b) => b.issued_at.localeCompare(a.issued_at));
+  }
+  async registerLoose({ projectId = null, lineId = null, kind, description, qty = 1, photoBlob, onProgress }) {
+    this._requireUser();
+    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht.');
+    if (!description?.trim()) throw new AppError('VALIDATION', 'Omschrijving is verplicht.');
+    onProgress?.('Foto opslaan op dit toestel…');
+    const now = new Date().toISOString(), photo = uid();
+    const rec = { id: uid(), project_id: projectId, line_id: lineId, kind, description: description.trim(), qty: Math.max(1, parseInt(qty, 10) || 1),
+      photo_path: photo, location: this.location, issued_by: this.user.id, issued_by_name: this.user.name, issued_at: now, returned_at: null };
+    const tx = this.db.transaction(['loose', 'photos'], 'readwrite');
+    tx.objectStore('photos').put({ id: photo, blob: photoBlob, user_id: this.user.id, created_at: now, shared: true });
+    tx.objectStore('loose').put(rec); await txDone(tx);
+    return rec;
+  }
+  async returnLoose(id, { condition, note, photoBlob, onProgress }) {
+    this._requireUser();
+    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
+    onProgress?.('Foto opslaan op dit toestel…');
+    const now = new Date().toISOString(), photo = uid();
+    const tx = this.db.transaction(['loose', 'photos'], 'readwrite'); const st = tx.objectStore('loose');
+    const r = await req(st.get(id));
+    if (!r || r.returned_at) { tx.abort(); throw new AppError('NOT_ISSUED', 'Dit is al teruggemeld of bestaat niet.'); }
+    tx.objectStore('photos').put({ id: photo, blob: photoBlob, user_id: this.user.id, created_at: now });
+    const upd = { ...r, returned_at: now, returned_by: this.user.id, returned_by_name: this.user.name, return_photo_path: photo, return_condition: condition, return_note: note?.trim() || null };
+    st.put(upd); await txDone(tx);
+    return upd;
+  }
+  async getLoosePhotoUrl(path) {
+    const p = await this._get('photos', path);
+    if (!p) throw new AppError('PHOTO_MISSING', 'Foto niet gevonden op dit toestel.');
+    return URL.createObjectURL(p.blob);
+  }
+
+  // ---------- Medewerkers ----------
+  async deleteUser(id) {
+    this._requireAdmin();
+    if (id === this.user.id) throw new AppError('VALIDATION', 'Je kunt je eigen account niet verwijderen.');
+    const items = (await this._all('items')).filter((i) => i.holder_id === id && i.status === 'uitgegeven').length;
+    const loose = (await this._all('loose')).filter((l) => l.issued_by === id && !l.returned_at).length;
+    if (items + loose) throw new AppError('VALIDATION', `Er staan nog ${items + loose} artikel(en) op naam van deze medewerker. Eerst retour melden of status corrigeren.`);
+    const used = (await this._all('transactions')).some((t) => t.user_id === id) || (await this._all('loose')).some((l) => l.issued_by === id || l.returned_by === id);
+    const tx = this.db.transaction('users', 'readwrite'); const st = tx.objectStore('users');
+    if (used) { const u = await req(st.get(id)); st.put({ ...u, active: false, deleted: true }); }
+    else st.delete(id);
+    await txDone(tx);
+    return used ? 'uitgezet' : 'gewist';
+  }
+  async createUser({ name, username, role }) { return this.addUser({ name: name || username, role }); }
 
   async resetDemo() {
     this.db.close();

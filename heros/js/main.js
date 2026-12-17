@@ -1,10 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.5.3';
-import { LocalStore } from './store/local.js?v=0.5.3';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.5.3';
-import { normalizeSp, displaySp, spDigits, matchScanText } from './sp.js?v=0.5.3';
+import { CONFIG } from './config.js?v=0.6.0';
+import { LocalStore } from './store/local.js?v=0.6.0';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.6.0';
+import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.6.0';
+import { soortFromDescription } from './soort.js?v=0.6.0';
 
-export const APP_VERSION = '0.5.3';
+export const APP_VERSION = '0.6.0';
 const app = document.getElementById('app');
 let store;
 
@@ -26,6 +27,7 @@ const I = {
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>',
   wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6a4 4 0 0 0 5 5l-8 8a2.1 2.1 0 0 1-3-3l8-8a4 4 0 0 1-2-2z"/></svg>',
   scanText: '<svg class="inl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/></svg>',
+  clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
   import: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>',
 };
@@ -66,7 +68,7 @@ function layout({ tab, title, back, body, wide = false }) {
       </header>
       <div class="frame">
         <nav class="tabbar" aria-label="Hoofdmenu"><div class="tabs">
-          ${[['home', 'Home', I.home], ['voorraad', 'Voorraad', I.box], ['activiteit', 'Activiteit', I.clock], ['profiel', 'Profiel', I.user]]
+          ${[['home', 'Home', I.home], ['projecten', 'Projecten', I.clipboard], ['voorraad', 'Voorraad', I.box], ['activiteit', 'Activiteit', I.clock], ['profiel', 'Profiel', I.user]]
             .map(([r, l, ic]) => `<a href="#/${r}" class="${tab === r ? 'active' : ''}" ${tab === r ? 'aria-current="page"' : ''}>${ic}<span>${l}</span></a>`).join('')}
         </div></nav>
         <main class="${wide ? 'wide' : ''}">
@@ -88,7 +90,7 @@ function itemCard(it, { showHolder = true, full = false } = {}) {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
         <div class="sp-big">${esc(displaySp(it))}</div>${statusBadge(it.status)}
       </div>
-      <div class="desc">${esc(it.description || 'Geen omschrijving')}${testTag(it)}</div>
+      <div class="desc"><b>${esc(itemName(it))}</b>${testTag(it)}${it.soort && it.description ? `<div class="small muted">${esc(it.description)}</div>` : ''}</div>
       <div class="kv">
         <div><span>Werklast (WLL)</span><b>${esc(fmtKg(it.wll_kg))}</b></div>
         <div><span>Laatste keuring</span><b>${esc(fmtDate(it.inspected_on))}</b></div>
@@ -101,9 +103,12 @@ function itemCard(it, { showHolder = true, full = false } = {}) {
     </div>`;
 }
 
+// Naam van een artikel: vaste soortnaam (bijv. "MBH-sluiting 9,5 t"), anders de omschrijving
+const itemName = (i) => i.soort || i.description || 'Geen omschrijving';
+
 // Lijstregel: naam van het artikel groot, SP-nummer (en extra info) eronder
 function itemLine(i, extra = '') {
-  return `<div class="main"><div class="item-name">${esc(i.description || 'Geen omschrijving')}</div>
+  return `<div class="main"><div class="item-name">${esc(itemName(i))}</div>
     <div class="item-sub"><span class="sp">${esc(displaySp(i))}</span>${testTag(i)}${extra ? ` · ${extra}` : ''}</div></div>`;
 }
 
@@ -151,6 +156,7 @@ function viewHome() {
     <div class="card locpick" title="Eerste proef: alleen Moerdijk"><span class="dot"></span>${esc(store.location)}<span class="chev small muted">alleen deze proef</span></div>
     <h2 class="hello">${greeting()}</h2>
     <p class="sub">${esc(first)}, wat wil je doen?</p>
+    <div id="homeProjects"></div>
     <div class="home-actions">
     <a class="action primary" href="#/uitgeven">
       <span class="ic">${I.plus}</span>
@@ -168,8 +174,15 @@ function viewHome() {
       <a href="#/voorraad"><span class="ic">${I.box}</span><strong>Voorraad</strong><span>Bekijk beschikbaar</span></a>
       <a href="#/schade"><span class="ic">${I.down}</span><strong>Meld schade</strong><span>Zet apart voor controle</span></a>
     </div>` });
-  store.listItems({ status: 'uitgegeven' }).then((l) => {
-    const n = l.filter((x) => x.holder_id === store.user.id).length;
+  store.listProjects({ status: 'open' }).then((list) => {
+    const mine = list.filter((p) => p.members.includes(store.user.id)).slice(0, 4);
+    const el = $('#homeProjects'); if (!el || !mine.length) return;
+    el.innerHTML = `<div class="home-proj"><div class="label" style="margin:0 0 8px">Mijn projecten</div>${mine.map((p) => `
+      <a class="proj-card" href="#/project/${esc(p.id)}"><div class="item-name">${esc(p.name)}</div>
+      <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''} · ${p.lines.reduce((n, l) => n + l.qty, 0)} stuks op de paklijst</div></a>`).join('')}</div>`;
+  }).catch(() => {});
+  Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: store.user.id, open: true }).catch(() => [])]).then(([l, lo]) => {
+    const n = l.filter((x) => x.holder_id === store.user.id).length + lo.length;
     const el = $('#mineCount'), ic = $('.action.secondary .ic');
     if (el && n) el.textContent = `${n} ${n === 1 ? 'artikel' : 'artikelen'} op jouw naam`;
     if (ic && n) ic.insertAdjacentHTML('beforeend', `<span class="ic-badge" aria-hidden="true">${n}</span>`);
@@ -282,7 +295,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.5.3');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.6.0');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -323,7 +336,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.5.3');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.6.0');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -466,37 +479,47 @@ function done(view, { ok, title, item, lines, again, againText }) {
 }
 
 // ---------- Retour ----------
-// Bovenaan: "Mijn meegenomen artikelen" (op naam van de ingelogde medewerker).
-// Eén of meer aanvinken -> per artikel foto + staat -> samen bevestigen.
-// Staat het artikel er niet bij: scannen of typen. Staat het op naam van een
-// ander, dan wordt dat duidelijk getoond en is een extra bevestiging nodig.
-async function viewReturn() {
-  const view = layout({ tab: 'home', back: '#/home', title: 'Retour melden' });
-  const mine = (await store.listItems({ status: 'uitgegeven' })).filter((i) => i.holder_id === store.user.id)
-    .sort((a, b) => (a.status_since || '').localeCompare(b.status_since || ''));
+// "Mijn meegenomen artikelen": SP-artikelen én kratten/losse spullen op jouw naam.
+// Eén of meer aanvinken -> per stuk foto + staat -> samen bevestigen.
+const entryName = (e) => (e.item ? `${itemName(e.item)} (${displaySp(e.item)})` : e.loose.description);
+
+function pickerRow(e, key) {
+  if (e.item) return `<label class="row"><input type="checkbox" data-sel="${esc(key)}">${itemLine(e.item, `${esc(fmtKg(e.item.wll_kg))} · uitgegeven ${esc(fmtDate(e.item.status_since))}${e.item.holder_id !== store.user.id ? ` · ${esc(e.item.holder_name || '')}` : ''}`)}</label>`;
+  const l = e.loose;
+  return `<label class="row"><input type="checkbox" data-sel="${esc(key)}">
+    <div class="main"><div class="item-name">${esc(l.description)}${l.qty > 1 ? ` <span class="muted">× ${l.qty}</span>` : ''}</div>
+    <div class="item-sub">${l.kind === 'krat' ? 'Krat' : 'Los meegenomen'} · ${esc(fmtDate(l.issued_at))}${l.issued_by !== store.user.id ? ` · ${esc(l.issued_by_name)}` : ''}</div></div>
+    <span class="thumb-sm" data-lphoto="${esc(l.photo_path)}"></span></label>`;
+}
+
+function returnPicker(view, { entries, emptyText, backTo }) {
   const sel = new Set();
-  view.innerHTML = `
-    <h3 class="section" style="margin-top:8px">Mijn meegenomen artikelen <span class="muted">(${mine.length})</span></h3>
-    ${mine.length ? `
-      <div class="list checklist">${mine.map((i) => `
-        <label class="row">
-          <input type="checkbox" data-sel="${esc(i.id)}">
-          ${itemLine(i, `${esc(fmtKg(i.wll_kg))} · uitgegeven ${esc(fmtDate(i.status_since))}`)}
-        </label>`).join('')}
-      </div>
-      <div class="row-actions">
-        <button type="button" class="btn ghost small" id="selAll">Alles selecteren</button>
-      </div>
+  const keyOf = (e) => (e.item ? 'I:' + e.item.id : 'L:' + e.loose.id);
+  view.innerHTML = entries.length ? `
+      <div class="list checklist">${entries.map((e) => pickerRow(e, keyOf(e))).join('')}</div>
+      <div class="row-actions"><button type="button" class="btn ghost small" id="selAll">Alles selecteren</button></div>
       <button id="goReturn" class="btn red big" disabled>${I.check} Retour melden</button>`
-    : '<div class="card empty">Er staan geen artikelen op jouw naam.</div>'}
-    <h3 class="section">Staat het artikel er niet bij?</h3>
-    <div id="otherFind"></div>`;
+    : `<div class="card empty">${esc(emptyText)}</div>`;
+  bindLoosePhotos(view);
   const go = $('#goReturn', view);
   const sync = () => { if (go) { go.disabled = !sel.size; go.innerHTML = `${I.check} Retour melden${sel.size ? ` (${sel.size})` : ''}`; } };
   $$('[data-sel]', view).forEach((c) => (c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); sync(); }));
   const all = $('#selAll', view);
-  if (all) all.onclick = () => { const on = sel.size !== mine.length; $$('[data-sel]', view).forEach((c) => { c.checked = on; on ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); }); sync(); };
-  if (go) go.onclick = () => returnBatch(view, mine.filter((i) => sel.has(i.id)).map((item) => ({ item })));
+  if (all) all.onclick = () => { const on = sel.size !== entries.length; $$('[data-sel]', view).forEach((c) => { c.checked = on; on ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); }); sync(); };
+  if (go) go.onclick = () => returnBatch(view.closest('#view') || view, entries.filter((e) => sel.has(keyOf(e))), { backTo });
+}
+
+async function viewReturn() {
+  const view = layout({ tab: 'home', back: '#/home', title: 'Retour melden' });
+  const [items, loose] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: store.user.id, open: true }).catch(() => [])]);
+  const mine = items.filter((i) => i.holder_id === store.user.id).sort((a, b) => (a.status_since || '').localeCompare(b.status_since || ''));
+  const entries = [...mine.map((item) => ({ item })), ...loose.map((l) => ({ loose: l }))];
+  view.innerHTML = `
+    <h3 class="section" style="margin-top:8px">Mijn meegenomen artikelen <span class="muted">(${entries.length})</span></h3>
+    <div id="picker"></div>
+    <h3 class="section">Staat het artikel er niet bij?</h3>
+    <div id="otherFind"></div>`;
+  returnPicker($('#picker', view), { entries, emptyText: 'Er staat niets op jouw naam.', backTo: '#/retour' });
   findStep($('#otherFind', view), { compact: true, onFound: (item, meta) => returnOther(view, item, meta) });
 }
 
@@ -509,48 +532,59 @@ function returnOther(view, item, meta) {
     $('#other', view).onclick = () => viewReturn();
     return;
   }
-  if (item.holder_id === store.user.id) return returnBatch(view, [{ item, meta }]);
+  if (item.holder_id === store.user.id) return returnBatch(view, [{ item, meta }], { backTo: '#/retour' });
   view.innerHTML = `${scanNote(meta)}${itemCard(item)}
     ${notice('warn', `Dit artikel staat op naam van ${item.holder_name || 'een andere medewerker'}.`, ` Uitgegeven op ${fmtDateTime(item.status_since)}. Breng je het namens die collega terug? Dan wordt vastgelegd dat jij het hebt teruggebracht.`)}
     <label class="confirm-line"><input type="checkbox" id="onBehalf"> Ik breng dit artikel terug namens ${esc(item.holder_name || 'deze collega')}</label>
     <button id="cont" class="btn red big" disabled>Verder met retour</button>
     ${back}`;
   $('#onBehalf', view).onchange = (e) => ($('#cont', view).disabled = !e.target.checked);
-  $('#cont', view).onclick = () => returnBatch(view, [{ item, meta, onBehalfOf: item.holder_name || 'onbekend' }]);
+  $('#cont', view).onclick = () => returnBatch(view, [{ item, meta, onBehalfOf: item.holder_name || 'onbekend' }], { backTo: '#/retour' });
   $('#other', view).onclick = () => viewReturn();
 }
 
-function returnBatch(view, entries) {
+function looseCard(l) {
+  return `<div class="card loose-card"><span class="thumb-lg" data-lphoto="${esc(l.photo_path)}"></span>
+    <div><div class="item-name">${esc(l.description)}${l.qty > 1 ? ` × ${l.qty}` : ''}</div>
+    <div class="small muted">${l.kind === 'krat' ? 'Krat' : 'Los meegenomen'} · ${esc(l.issued_by_name)} · ${esc(fmtDateTime(l.issued_at))}</div>
+    <div class="small muted">Foto bij meenemen ter vergelijking</div></div></div>`;
+}
+
+function returnBatch(view, entries, { backTo = '#/retour' } = {}) {
   const st = entries.map((e) => ({ ...e, photoBlob: null, photoUrl: null, condition: null, note: '', result: null, error: '' }));
   let busy = false, progress = '';
   const pending = () => st.filter((s) => !s.result);
   const complete = (s) => s.photoBlob && s.condition && (s.condition === 'in_orde' || s.note.trim());
+  const back = () => (location.hash === backTo ? route() : (location.hash = backTo));
+  const choices = (s) => s.item
+    ? [['in_orde', 'In orde', 'Direct weer beschikbaar'], ['beschadigd', 'Beschadigd', 'Gaat in quarantaine'], ['twijfel', 'Twijfel', 'Gaat in quarantaine, kantoor controleert']]
+    : [['in_orde', 'In orde', 'Alles terug en in orde'], ['beschadigd', 'Beschadigd / niet compleet', 'Kantoor bekijkt de foto'], ['twijfel', 'Twijfel', 'Kantoor bekijkt de foto']];
   const render = () => {
     const open = pending();
     if (!open.length) return finish();
     const ready = open.every(complete) && !busy;
     view.innerHTML = `
-      <p class="step">Per artikel: maak een foto en geef aan of het in orde is.</p>
+      <p class="step">Per stuk: maak een foto en geef aan of het in orde is.</p>
       ${st.map((s, k) => s.result ? '' : `
         <div class="ret-block" data-k="${k}">
           ${scanNote(s.meta)}
-          ${itemCard(s.item, { showHolder: false })}
+          ${s.item ? itemCard(s.item, { showHolder: false }) : looseCard(s.loose)}
           ${s.onBehalfOf ? notice('info', `Retour namens ${s.onBehalfOf}`, '') : ''}
           <div class="card">
-            ${s.photoUrl ? `<img class="photo-preview" src="${s.photoUrl}" alt="Foto ${esc(displaySp(s.item))}"><label class="btn ghost" for="ph${k}" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
-              : `<label class="photo-btn" for="ph${k}">${I.camera}Foto van ${esc(displaySp(s.item))}<span class="small muted" style="font-weight:400">Verplicht</span></label>`}
+            ${s.photoUrl ? `<img class="photo-preview" src="${s.photoUrl}" alt="Foto"><label class="btn ghost" for="ph${k}" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
+              : `<label class="photo-btn" for="ph${k}">${I.camera}Foto van ${esc(s.item ? displaySp(s.item) : (s.loose.kind === 'krat' ? 'de krat (open)' : s.loose.description))}<span class="small muted" style="font-weight:400">Verplicht</span></label>`}
             <input id="ph${k}" class="sr-only" type="file" accept="image/*" capture="environment" data-ph="${k}">
-            <p class="label" style="margin-top:16px;font-weight:600;color:var(--ink)">Is het artikel in orde?</p>
-            <div class="choice">${[['in_orde', 'In orde', 'Direct weer beschikbaar'], ['beschadigd', 'Beschadigd', 'Gaat in quarantaine'], ['twijfel', 'Twijfel', 'Gaat in quarantaine, kantoor controleert']]
-              .map(([v, l, d]) => `<button type="button" data-c="${k}:${v}" class="${s.condition === v ? 'sel' : ''}"><span class="dot"></span><span>${l}<small>${d}</small></span></button>`).join('')}</div>
+            <p class="label" style="margin-top:16px;font-weight:600;color:var(--ink)">Is het in orde?</p>
+            <div class="choice">${choices(s).map(([v, l, d]) => `<button type="button" data-c="${k}:${v}" class="${s.condition === v ? 'sel' : ''}"><span class="dot"></span><span>${l}<small>${d}</small></span></button>`).join('')}</div>
             ${s.condition && s.condition !== 'in_orde' ? `<label class="field" style="margin-top:12px"><span>Wat is er aan de hand? (verplicht)</span><textarea class="input" data-note="${k}" maxlength="500">${esc(s.note)}</textarea></label>` : ''}
             ${s.error}
           </div>
         </div>`).join('')}
       ${busy ? `<div class="notice info"><span class="spinner"></span><div><strong>${esc(progress)}</strong></div></div>` : ''}
-      ${!ready && !busy ? `<p class="small muted">Nog nodig: ${open.filter((s) => !complete(s)).map((s) => `${displaySp(s.item)} (${[!s.photoBlob && 'foto', !s.condition && 'staat', s.condition && s.condition !== 'in_orde' && !s.note.trim() && 'omschrijving'].filter(Boolean).join(', ')})`).join('; ')}</p>` : ''}
+      ${!ready && !busy ? `<p class="small muted">Nog nodig: ${open.filter((s) => !complete(s)).map((s) => `${esc(s.item ? displaySp(s.item) : s.loose.description)} (${[!s.photoBlob && 'foto', !s.condition && 'staat', s.condition && s.condition !== 'in_orde' && !s.note.trim() && 'omschrijving'].filter(Boolean).join(', ')})`).join('; ')}</p>` : ''}
       <button id="ok" class="btn red big" ${ready ? '' : 'disabled'}>${I.check} Retour bevestigen${open.length > 1 ? ` (${open.length})` : ''}</button>
       <button id="cancel" class="btn ghost" ${busy ? 'disabled' : ''}>Annuleren</button>`;
+    bindLoosePhotos(view);
     $$('[data-ph]', view).forEach((inp) => (inp.onchange = async (ev) => {
       const s = st[+inp.dataset.ph], f = ev.target.files?.[0];
       if (!f) return;
@@ -563,17 +597,23 @@ function returnBatch(view, entries) {
       st[+t.dataset.note].note = t.value;
       const ok = $('#ok', view); if (ok) ok.disabled = !(pending().every(complete) && !busy);
     }));
-    $('#cancel', view).onclick = () => viewReturn();
+    $('#cancel', view).onclick = back;
     $('#ok', view).onclick = async () => {
       busy = true;
       for (const s of pending()) {
-        progress = `${displaySp(s.item)}: opslaan…`; render();
+        const label = s.item ? displaySp(s.item) : s.loose.description;
+        progress = `${label}: opslaan…`; render();
+        const onProgress = (m) => { progress = `${label}: ${m}`; render(); };
         try {
-          const note = [s.onBehalfOf ? `Teruggebracht namens ${s.onBehalfOf}` : '', s.note.trim()].filter(Boolean).join(' — ');
-          s.result = await store.returnItem(s.item.id, { condition: s.condition, note, photoBlob: s.photoBlob, onProgress: (m) => { progress = `${displaySp(s.item)}: ${m}`; render(); } });
+          if (s.item) {
+            const note = [s.onBehalfOf ? `Teruggebracht namens ${s.onBehalfOf}` : '', s.note.trim()].filter(Boolean).join(' — ');
+            s.result = await store.returnItem(s.item.id, { condition: s.condition, note, photoBlob: s.photoBlob, onProgress });
+          } else {
+            s.result = { loose: await store.returnLoose(s.loose.id, { condition: s.condition, note: s.note, photoBlob: s.photoBlob, onProgress }) };
+          }
         } catch (e) {
           s.error = notice('error', 'Retour NIET geregistreerd.', ' ' + errMsg(e));
-          s.item = (await store.getItem(s.item.id).catch(() => null)) || s.item;
+          if (s.item) s.item = (await store.getItem(s.item.id).catch(() => null)) || s.item;
         }
       }
       busy = false; render();
@@ -584,11 +624,260 @@ function returnBatch(view, entries) {
       <div class="success"><div class="big-ic ok">${I.check}</div><h2>${st.length > 1 ? `${st.length} retouren geregistreerd` : 'Retour geregistreerd'}</h2>
         <p class="muted">Foto's opgeslagen · ${esc(fmtDateTime(new Date().toISOString()))} · ${esc(store.user.name)}</p></div>
       <div class="list">${st.map((s) => {
-        const okRet = s.result.tx.new_status === 'beschikbaar';
-        return `<div class="row"><div class="main"><b>${esc(displaySp(s.item))}</b><div>${esc(s.item.description || '')}</div><div>${okRet ? 'Direct weer beschikbaar' : 'In quarantaine — kantoor controleert'}</div></div>${statusBadge(s.result.item.status)}</div>`;
+        if (s.item) {
+          const okRet = s.result.tx.new_status === 'beschikbaar';
+          return `<div class="row">${itemLine(s.item, okRet ? 'direct weer beschikbaar' : 'in quarantaine, kantoor controleert')}${statusBadge(s.result.item.status)}</div>`;
+        }
+        return `<div class="row"><div class="main"><div class="item-name">${esc(s.loose.description)}</div><div class="item-sub">${s.condition === 'in_orde' ? 'Terug, in orde' : 'Terug, kantoor bekijkt de foto'}</div></div></div>`;
       }).join('')}</div>
-      <div style="margin-top:18px"><a class="btn red big" href="#/retour" id="again">Nog een retour melden</a><a class="btn ghost" href="#/home">Naar start</a></div>`;
-    $('#again', view).onclick = (e) => { e.preventDefault(); viewReturn(); };
+      <div style="margin-top:18px"><button class="btn red big" id="again">Verder</button><a class="btn ghost" href="#/home">Naar start</a></div>`;
+    $('#again', view).onclick = back;
+  };
+  render();
+}
+
+// Foto's van kratten/losse spullen laden in elementen met data-lphoto
+async function bindLoosePhotos(root) {
+  for (const el of $$('[data-lphoto]', root)) {
+    const path = el.dataset.lphoto; el.removeAttribute('data-lphoto');
+    try {
+      const url = await store.getLoosePhotoUrl(path);
+      el.innerHTML = `<img src="${esc(url)}" alt="Foto">`;
+      el.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openPhoto(url); };
+    } catch { el.classList.add('nophoto'); }
+  }
+}
+
+// ---------- Projecten ----------
+// Planning/kantoor (admin) maakt een project met paklijst: soort × aantal en kratten.
+// De machinist kiest zelf welke artikelen: hij scant SP-nummers per regel (3/4),
+// legt kratten vast met omschrijving + foto, en kan "iets extra" met foto meenemen.
+const fmtDay = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : 'geen datum');
+
+// Verdeelt de uitgegeven artikelen en losse spullen van een project over de paklijstregels
+function projectState(p, items, loose) {
+  const free = [...items].sort((a, b) => (a.status_since || '').localeCompare(b.status_since || ''));
+  const lines = p.lines.map((l) => {
+    if (l.kind === 'soort') {
+      const got = [];
+      for (let i = 0; i < free.length && got.length < l.qty; i++) {
+        if ((free[i].soort || '') === (l.soort || '')) { got.push(free[i]); free.splice(i, 1); i--; }
+      }
+      return { ...l, got, done: got.length };
+    }
+    const got = loose.filter((x) => x.line_id === l.id && !x.returned_at);
+    return { ...l, got, done: got.reduce((n, x) => n + (x.qty || 1), 0) };
+  });
+  const extraLoose = loose.filter((x) => !x.returned_at && !p.lines.some((l) => l.id === x.line_id));
+  const missing = lines.reduce((n, l) => n + Math.max(0, l.qty - l.done), 0);
+  return { lines, extraItems: free, extraLoose, missing, outstanding: items.length + loose.filter((x) => !x.returned_at).length };
+}
+
+async function viewProjects() {
+  const view = layout({ tab: 'projecten', title: 'Projecten', wide: true });
+  let status = 'open';
+  const names = await store.userNames().catch(() => ({}));
+  const draw = async () => {
+    const list = await store.listProjects({ status });
+    const mine = list.filter((p) => p.members.includes(store.user.id));
+    const others = list.filter((p) => !p.members.includes(store.user.id));
+    const card = (p) => `<a class="proj-card" href="#/project/${esc(p.id)}">
+        <div class="item-name">${esc(p.name)}</div>
+        <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''}</div>
+        <div class="item-sub">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'} · ${p.lines.reduce((n, l) => n + l.qty, 0)} stuks op de paklijst</div></a>`;
+    $('#plist', view).innerHTML = (status === 'open' && mine.length ? `<h3 class="section">Mijn projecten</h3><div class="proj-grid">${mine.map(card).join('')}</div>` : '')
+      + (others.length || !mine.length ? `<h3 class="section">${status === 'open' && mine.length ? 'Andere projecten' : status === 'open' ? 'Open projecten' : 'Afgeronde projecten'}</h3>
+        ${others.length ? `<div class="proj-grid">${others.map(card).join('')}</div>` : '<div class="card empty">Geen projecten.</div>'}` : '');
+  };
+  view.innerHTML = `
+    ${isAdmin() ? `<a class="btn red" href="#/project-bewerk/nieuw" style="margin-bottom:14px">${I.plus} Nieuw project</a>` : ''}
+    <div class="chips"><button data-s="open" class="on">Open</button><button data-s="afgerond">Afgerond</button></div>
+    <div id="plist"></div>`;
+  $$('[data-s]', view).forEach((b) => (b.onclick = () => { status = b.dataset.s; $$('[data-s]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
+  draw();
+}
+
+async function viewProjectEdit(id) {
+  const isNew = id === 'nieuw';
+  const view = layout({ tab: 'projecten', back: isNew ? '#/projecten' : `#/project/${id}`, title: isNew ? 'Nieuw project' : 'Project bewerken' });
+  if (!isAdmin()) { view.innerHTML = notice('error', 'Alleen planning/kantoor kan projecten maken.'); return; }
+  const [p, users, items] = await Promise.all([isNew ? null : store.getProject(id), store.listUsers(), store.listItems({})]);
+  const soorten = [...new Set(items.map((i) => i.soort).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+  const avail = {}; items.forEach((i) => { if (i.soort && i.status === 'beschikbaar') avail[i.soort] = (avail[i.soort] || 0) + 1; });
+  const st = { name: p?.name || '', location_text: p?.location_text || '', starts_on: p?.starts_on || new Date().toISOString().slice(0, 10), notes: p?.notes || '',
+    members: new Set(p?.members || []), lines: (p?.lines || []).map((l) => ({ ...l })) };
+  if (isNew && !st.lines.length) st.lines.push({ kind: 'soort', soort: '', qty: 1 });
+  let err = '';
+  const render = () => {
+    view.innerHTML = `
+      <form id="pf" class="card">
+        <label class="field"><span>Projectnaam</span><input class="input" name="name" required maxlength="80" value="${esc(st.name)}" placeholder="Bijv. Hijswerk haven Moerdijk"></label>
+        <label class="field"><span>Klant / locatie</span><input class="input" name="location_text" maxlength="120" value="${esc(st.location_text)}"></label>
+        <label class="field"><span>Datum</span><input class="input" type="date" name="starts_on" value="${esc(st.starts_on)}"></label>
+        <label class="field"><span>Opmerking (optioneel)</span><textarea class="input" name="notes" maxlength="500">${esc(st.notes)}</textarea></label>
+      </form>
+      <h3 class="section">Wie gaat er mee?</h3>
+      <div class="list checklist">${users.filter((u) => u.active).map((u) => `<label class="row"><input type="checkbox" data-m="${esc(u.id)}" ${st.members.has(u.id) ? 'checked' : ''}><div class="main"><div class="item-name">${esc(u.name)}</div><div class="item-sub">${u.role === 'admin' ? 'Kantoor / planning' : 'Medewerker'}</div></div></label>`).join('')}</div>
+      <h3 class="section">Paklijst</h3>
+      <datalist id="soorten">${soorten.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
+      <div class="lines">${st.lines.map((l, k) => `
+        <div class="line-row card">
+          <input class="input qty" type="number" min="1" max="99" inputmode="numeric" data-q="${k}" value="${esc(l.qty)}" aria-label="Aantal">
+          <span class="times">×</span>
+          ${l.kind === 'soort'
+            ? `<input class="input" list="soorten" data-s="${k}" value="${esc(l.soort || '')}" placeholder="Kies soort, bijv. MBH-sluiting 9,5 t">`
+            : `<input class="input" data-d="${k}" value="${esc(l.description || '')}" placeholder="Bijv. grijze krat">`}
+          <button type="button" class="iconbtn" data-del="${k}" aria-label="Regel verwijderen">✕</button>
+          <div class="line-meta small muted">${l.kind === 'krat' ? 'Krat / losse spullen (foto bij meenemen)' : l.soort && avail[l.soort] != null ? `${avail[l.soort]} beschikbaar` : l.soort ? 'Let op: geen beschikbare artikelen van deze soort' : 'SP-artikelen, machinist kiest welke'}</div>
+        </div>`).join('')}
+      </div>
+      <div class="scan-row" style="margin-top:10px">
+        <button type="button" class="btn ghost" id="addS">${I.plus} Soort</button>
+        <button type="button" class="btn ghost" id="addK">${I.plus} Krat</button>
+      </div>
+      ${err}
+      <button id="save" class="btn red big" style="margin-top:18px">${isNew ? 'Project aanmaken' : 'Opslaan'}</button>`;
+    const f = $('#pf', view);
+    f.oninput = () => { const d = new FormData(f); st.name = d.get('name'); st.location_text = d.get('location_text'); st.starts_on = d.get('starts_on'); st.notes = d.get('notes'); };
+    $$('[data-m]', view).forEach((c) => (c.onchange = () => (c.checked ? st.members.add(c.dataset.m) : st.members.delete(c.dataset.m))));
+    $$('[data-q]', view).forEach((i) => (i.oninput = () => (st.lines[+i.dataset.q].qty = i.value)));
+    $$('[data-s]', view).forEach((i) => { i.oninput = () => (st.lines[+i.dataset.s].soort = i.value); i.onchange = render; });
+    $$('[data-d]', view).forEach((i) => (i.oninput = () => (st.lines[+i.dataset.d].description = i.value)));
+    $$('[data-del]', view).forEach((b) => (b.onclick = () => { st.lines.splice(+b.dataset.del, 1); render(); }));
+    $('#addS', view).onclick = () => { st.lines.push({ kind: 'soort', soort: '', qty: 1 }); render(); };
+    $('#addK', view).onclick = () => { st.lines.push({ kind: 'krat', description: 'Grijze krat', qty: 1 }); render(); };
+    $('#save', view).onclick = async () => {
+      const lines = st.lines.filter((l) => (l.kind === 'soort' ? l.soort?.trim() : l.description?.trim())).map((l) => ({ id: l.id, kind: l.kind, soort: l.soort || null, description: l.description || null, qty: Math.max(1, parseInt(l.qty, 10) || 1) }));
+      if (!st.name.trim()) { err = notice('error', 'Geef het project een naam.'); return render(); }
+      try {
+        const pid = await store.saveProject({ id: isNew ? null : id, name: st.name, location_text: st.location_text, starts_on: st.starts_on, notes: st.notes, members: [...st.members], lines });
+        toast(isNew ? 'Project aangemaakt' : 'Project opgeslagen');
+        location.hash = `#/project/${pid}`;
+      } catch (e) { err = notice('error', 'Opslaan mislukt.', ' ' + errMsg(e)); render(); }
+    };
+  };
+  render();
+}
+
+async function viewProject(id) {
+  const view = layout({ tab: 'projecten', back: '#/projecten' });
+  const p = await store.getProject(id);
+  if (!p) { view.innerHTML = notice('error', 'Project niet gevonden.'); return; }
+  const [items, loose, names] = await Promise.all([store.listProjectItems(id), store.listLoose({ projectId: id }), store.userNames().catch(() => ({}))]);
+  const s = projectState(p, items, loose);
+  const open = p.status === 'open';
+  const chip = (i) => `<a class="sp-chip" href="#/item/${esc(i.id)}">${esc(displaySp(i))}</a>`;
+  const lphoto = (x) => `<span class="thumb-sm" data-lphoto="${esc(x.photo_path)}" title="${esc(x.description)}"></span>`;
+  view.innerHTML = `
+    <div class="proj-head">
+      <div class="small muted">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''}${open ? '' : ' · <b>afgerond</b>'}</div>
+      <h2 class="page" style="margin:2px 0 4px">${esc(p.name)}</h2>
+      <div class="small muted">${I.user ? '' : ''}${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'}</div>
+      ${p.notes ? `<p class="small" style="margin:8px 0 0">${esc(p.notes)}</p>` : ''}
+    </div>
+    ${s.missing && open && s.outstanding ? notice('warn', `Nog ${s.missing} stuk${s.missing === 1 ? '' : 's'} van de paklijst niet meegenomen.`, '') : open && p.lines.length && !s.missing ? notice('ok', 'Paklijst compleet.', '') : ''}
+    <h3 class="section">Paklijst</h3>
+    <div class="pack">${s.lines.map((l) => `
+      <div class="card pack-line">
+        <div class="pack-top"><span class="item-name">${l.qty}× ${esc(l.kind === 'soort' ? l.soort : l.description)}</span>
+          <span class="count ${l.done >= l.qty ? 'ok' : ''}">${l.done >= l.qty ? '✓ ' : ''}${l.done} / ${l.qty}</span></div>
+        <div class="pack-got">${l.kind === 'soort' ? l.got.map(chip).join('') : l.got.map(lphoto).join('')}</div>
+        ${open && l.done < l.qty ? (l.kind === 'soort'
+          ? `<button class="btn outline-red small" data-scan="${esc(l.id)}">${I.scanText} Scan ${esc(l.soort)}</button>`
+          : `<button class="btn outline-red small" data-krat="${esc(l.id)}">${I.camera} Foto + meenemen</button>`) : ''}
+      </div>`).join('') || '<div class="card empty">Geen paklijst. Je kunt wel artikelen of extra spullen meenemen.</div>'}
+    </div>
+    ${s.extraItems.length || s.extraLoose.length ? `<h3 class="section">Extra meegenomen</h3>
+      <div class="card pack-line"><div class="pack-got">${s.extraItems.map(chip).join('')}${s.extraLoose.map(lphoto).join('')}</div>
+      <div class="small muted" style="margin-top:6px">${[...s.extraItems.map((i) => itemName(i)), ...s.extraLoose.map((x) => x.description + (x.qty > 1 ? ' × ' + x.qty : ''))].map(esc).join(' · ')}</div></div>` : ''}
+    ${open ? `<div class="scan-row" style="margin-top:14px">
+      <button class="btn ghost" id="addSp">${I.scanText} Ander artikel scannen</button>
+      <button class="btn ghost" id="addExtra">${I.camera} Iets extra (foto)</button></div>` : ''}
+    <h3 class="section">Retour</h3>
+    ${s.outstanding ? `<button class="btn red big" id="ret">${I.check} Retour melden (${s.outstanding} uitstaand)</button>` : '<div class="card empty">Niets uitstaand voor dit project.</div>'}
+    ${isAdmin() ? `<h3 class="section">Planning</h3><div class="scan-row">
+      <a class="btn ghost" href="#/project-bewerk/${esc(p.id)}">Bewerken</a>
+      <button class="btn ghost" id="status">${open ? 'Project afronden' : 'Heropenen'}</button></div>` : ''}`;
+  bindLoosePhotos(view);
+  $$('[data-scan]', view).forEach((b) => (b.onclick = () => projectScan(view, p, p.lines.find((l) => l.id === b.dataset.scan))));
+  $$('[data-krat]', view).forEach((b) => (b.onclick = () => looseForm(view, p, p.lines.find((l) => l.id === b.dataset.krat))));
+  const a = $('#addSp', view); if (a) a.onclick = () => projectScan(view, p, null);
+  const e = $('#addExtra', view); if (e) e.onclick = () => looseForm(view, p, null);
+  const r = $('#ret', view);
+  if (r) r.onclick = () => {
+    view.innerHTML = `<h3 class="section" style="margin-top:4px">Uitstaand voor ${esc(p.name)}</h3><div id="picker"></div>`;
+    returnPicker($('#picker', view), { entries: [...items.map((item) => ({ item })), ...loose.filter((x) => !x.returned_at).map((l) => ({ loose: l }))], emptyText: 'Niets uitstaand.', backTo: `#/project/${p.id}` });
+  };
+  const sb = $('#status', view);
+  if (sb) sb.onclick = async () => {
+    if (open && s.outstanding && !confirm(`Er staan nog ${s.outstanding} stuks uit voor dit project. Toch afronden?`)) return;
+    try { await store.setProjectStatus(p.id, open ? 'afgerond' : 'open'); toast(open ? 'Project afgerond' : 'Project heropend'); viewProject(p.id); }
+    catch (err) { toast(errMsg(err)); }
+  };
+}
+
+// SP-artikel scannen voor een project (regel = verwachte soort, of null = vrij)
+function projectScan(view, p, line) {
+  view.innerHTML = `<h3 class="section" style="margin-top:4px">${esc(p.name)}</h3>
+    <p class="step">${line ? `Scan een <b>${esc(line.soort)}</b>.` : 'Scan het artikel dat mee gaat.'}</p><div id="f"></div>
+    <button class="btn ghost" id="back">Terug naar project</button>`;
+  $('#back', view).onclick = () => viewProject(p.id);
+  findStep($('#f', view), { onFound: (item, meta) => projectConfirm(view, p, line, item, meta) });
+}
+
+function projectConfirm(view, p, line, item, meta) {
+  const wrongSoort = line && (item.soort || '') !== (line.soort || '');
+  const blocked = item.status !== 'beschikbaar';
+  view.innerHTML = `${scanNote(meta)}${itemCard(item)}
+    ${item.status === 'uitgegeven' ? notice('error', 'Al uitgegeven.', ` Staat op naam van ${item.holder_name || 'onbekend'}. Eerst retour melden.`) : ''}
+    ${item.status === 'quarantaine' ? notice('error', 'In quarantaine — niet uitleenbaar.', '') : ''}
+    ${!blocked && wrongSoort ? notice('warn', `Dit is een ${itemName(item)}.`, ` De regel vraagt ${line.soort}. Je kunt het toch meenemen; het komt dan bij "Extra meegenomen".`) : ''}
+    <div id="err"></div>
+    <button id="ok" class="btn red big" ${blocked ? 'disabled' : ''}>${I.check} ${wrongSoort ? 'Toch meenemen' : 'Meenemen voor dit project'}</button>
+    <button id="other" class="btn ghost">Ander nummer</button>
+    <button id="back" class="btn ghost">Terug naar project</button>`;
+  $('#other', view).onclick = () => projectScan(view, p, line);
+  $('#back', view).onclick = () => viewProject(p.id);
+  $('#ok', view).onclick = async () => {
+    $('#ok', view).disabled = true;
+    try { await store.issueItem(item.id, { projectId: p.id }); toast(`${displaySp(item)} meegenomen`); viewProject(p.id); }
+    catch (e) { $('#err', view).innerHTML = notice('error', 'Niet geregistreerd.', ' ' + errMsg(e)); $('#ok', view).disabled = false; }
+  };
+}
+
+// Krat of iets extra: omschrijving + aantal + verplichte foto
+function looseForm(view, p, line) {
+  const st = { description: line?.description || '', qty: 1, photoBlob: null, photoUrl: null, busy: false, progress: '', error: '' };
+  const kind = line ? 'krat' : 'extra';
+  const render = () => {
+    const ready = st.photoBlob && st.description.trim() && !st.busy;
+    view.innerHTML = `<h3 class="section" style="margin-top:4px">${esc(p.name)}</h3>
+      <p class="step">${line ? 'Maak een foto van de krat (liefst open, zodat je ziet wat erin zit).' : 'Iets zonder SP-nummer meenemen: foto, omschrijving en aantal.'}</p>
+      ${st.photoUrl ? `<img class="photo-preview" src="${st.photoUrl}" alt="Foto"><label class="btn ghost" for="lp" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
+        : `<label class="photo-btn" for="lp">${I.camera}Maak foto<span class="small muted" style="font-weight:400">Verplicht</span></label>`}
+      <input id="lp" class="sr-only" type="file" accept="image/*" capture="environment">
+      <label class="field" style="margin-top:14px"><span>Omschrijving</span><input class="input" id="ld" maxlength="120" value="${esc(st.description)}" placeholder="${line ? 'Bijv. grijze krat' : 'Bijv. 4 spanbanden geel'}"></label>
+      ${line ? '' : `<label class="field"><span>Aantal</span><input class="input" id="lq" type="number" min="1" max="999" inputmode="numeric" value="${esc(st.qty)}"></label>`}
+      ${st.error}
+      ${st.busy ? `<div class="notice info"><span class="spinner"></span><div><strong>${esc(st.progress || 'Opslaan…')}</strong></div></div>` : ''}
+      <button id="ok" class="btn red big" ${ready ? '' : 'disabled'}>${I.check} Meenemen</button>
+      <button id="back" class="btn ghost">Terug naar project</button>`;
+    $('#lp', view).onchange = async (ev) => {
+      const f = ev.target.files?.[0]; if (!f) return;
+      try { st.photoBlob = await compressImage(f); st.photoUrl && URL.revokeObjectURL(st.photoUrl); st.photoUrl = URL.createObjectURL(st.photoBlob); st.error = ''; }
+      catch (e) { st.error = notice('error', 'Foto kon niet worden verwerkt.', ' ' + errMsg(e)); }
+      render();
+    };
+    $('#ld', view).oninput = (e) => { st.description = e.target.value; $('#ok', view).disabled = !(st.photoBlob && st.description.trim()); };
+    const q = $('#lq', view); if (q) q.oninput = (e) => (st.qty = e.target.value);
+    $('#back', view).onclick = () => viewProject(p.id);
+    $('#ok', view).onclick = async () => {
+      st.busy = true; st.error = ''; render();
+      try {
+        await store.registerLoose({ projectId: p.id, lineId: line?.id || null, kind, description: st.description, qty: parseInt(st.qty, 10) || 1, photoBlob: st.photoBlob, onProgress: (m) => { st.progress = m; render(); } });
+        toast('Meegenomen'); viewProject(p.id);
+      } catch (e) { st.busy = false; st.error = notice('error', 'Niet geregistreerd.', ' ' + errMsg(e)); render(); }
+    };
   };
   render();
 }
@@ -597,18 +886,21 @@ function returnBatch(view, entries) {
 async function viewOutstanding() {
   const view = layout({ tab: 'profiel', back: '#/profiel', title: 'Uitstaand per medewerker', wide: true });
   if (!isAdmin()) { view.innerHTML = notice('error', 'Alleen voor kantoor/admin.'); return; }
-  const out = await store.listItems({ status: 'uitgegeven' });
+  const [out, loose] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ open: true }).catch(() => [])]);
   const groups = new Map();
   out.forEach((i) => { const k = i.holder_name || 'Onbekend'; (groups.get(k) || groups.set(k, []).get(k)).push(i); });
+  loose.forEach((l) => { const k = l.issued_by_name || 'Onbekend'; (groups.get(k) || groups.set(k, []).get(k)).push({ loose: l }); });
   const names = [...groups.keys()].sort((a, b) => a.localeCompare(b));
   view.innerHTML = `
-    <p class="sub">${out.length} artikelen uitgegeven, bij ${names.length} medewerker${names.length === 1 ? '' : 's'}.</p>
+    <p class="sub">${out.length + loose.length} stuks uitstaand, bij ${names.length} medewerker${names.length === 1 ? '' : 's'}.</p>
     <a class="btn ghost small" href="#/activiteit" style="margin-bottom:16px">Retourfoto's controleren (Activiteit → Retour)</a>
     ${names.length ? names.map((n) => `
       <h3 class="section">${esc(n)} <span class="muted">(${groups.get(n).length})</span></h3>
-      <div class="list">${groups.get(n).sort((a, b) => (a.status_since || '').localeCompare(b.status_since || '')).map((i) => `
-        <a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))} · sinds ${esc(fmtDate(i.status_since))}`)}</a>`).join('')}
+      <div class="list">${groups.get(n).sort((a, b) => (a.status_since || a.loose?.issued_at || '').localeCompare(b.status_since || b.loose?.issued_at || '')).map((i) => i.loose
+        ? `<a href="#/project/${esc(i.loose.project_id || '')}"><div class="main"><div class="item-name">${esc(i.loose.description)}${i.loose.qty > 1 ? ' × ' + i.loose.qty : ''}</div><div class="item-sub">${i.loose.kind === 'krat' ? 'Krat' : 'Los'} · sinds ${esc(fmtDate(i.loose.issued_at))}</div></div><span class="thumb-sm" data-lphoto="${esc(i.loose.photo_path)}"></span></a>`
+        : `<a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))} · sinds ${esc(fmtDate(i.status_since))}`)}</a>`).join('')}
       </div>`).join('') : '<div class="card empty">Er staat niets uit.</div>'}`;
+  bindLoosePhotos(view);
 }
 
 // ---------- Schade melden ----------
@@ -716,6 +1008,13 @@ async function viewItem(id) {
     ${itemCard(item, { full: true })}
     ${extra.length ? `<div class="card"><b>Overige velden uit import</b><table class="mini">${extra.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>` : ''}
     ${isAdmin() ? `
+      <h3 class="section">Naam / soort (kantoor)</h3>
+      <div class="card">
+        <label class="field"><span>Vaste naam in voorraad en paklijst</span><input id="soort" class="input" maxlength="80" value="${esc(item.soort || soortFromDescription(item.description, item.wll_kg))}"></label>
+        <p class="small muted" style="margin:-6px 0 12px">Formaat: soort + werklast, bijv. MBH-sluiting 9,5 t. De originele omschrijving blijft bewaard.</p>
+        <div id="soerr"></div>
+        <button id="saveSoort" class="btn ghost">Naam opslaan</button>
+      </div>
       <h3 class="section">Status corrigeren (kantoor)</h3>
       <div class="card">
         <label class="field"><span>Nieuwe status</span><select id="ns" class="input">${['beschikbaar', 'uitgegeven', 'quarantaine'].map((s) => `<option value="${s}" ${s === item.status ? 'selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}</select></label>
@@ -727,6 +1026,10 @@ async function viewItem(id) {
     <div class="list timeline">${txs.length ? txs.map((t) => txRow(t)).join('') : '<div class="empty">Nog geen registraties.</div>'}</div>`;
   bindPhotos(view, txs);
   if (isAdmin()) {
+    $('#saveSoort', view).onclick = async () => {
+      try { await store.setSoort([{ id, soort: $('#soort', view).value }]); toast('Naam opgeslagen'); viewItem(id); }
+      catch (e) { $('#soerr', view).innerHTML = notice('error', errMsg(e)); }
+    };
     $('#save', view).onclick = async () => {
       try { await store.setStatus(id, $('#ns', view).value, $('#reason', view).value); toast('Status aangepast en vastgelegd'); viewItem(id); }
       catch (e) { $('#serr', view).innerHTML = notice('error', errMsg(e)); }
@@ -826,29 +1129,57 @@ function viewPassword(forced) {
 async function viewUsers() {
   const view = layout({ tab: 'profiel', back: '#/profiel', title: 'Gebruikers' });
   if (!isAdmin()) { view.innerHTML = notice('error', 'Alleen voor kantoor/admin.'); return; }
+  const local = store.mode === 'local';
   const draw = async (msg = '') => {
     const users = await store.listUsers();
     view.innerHTML = `
       ${msg}
-      <div class="list">${users.map((u) => `
-        <div class="row">
+      <h3 class="section" style="margin-top:4px">Nieuwe collega</h3>
+      <form id="uf" class="card">
+        <label class="field"><span>Naam</span><input class="input" name="name" required maxlength="60" placeholder="Voornaam Achternaam"></label>
+        ${local ? '' : `<label class="field"><span>Gebruikersnaam (om mee in te loggen)</span><input class="input" name="username" maxlength="60" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="voornaam.achternaam"></label>
+        <label class="field"><span>Tijdelijk wachtwoord (min. 8 tekens)</span><input class="input" name="password" type="text" minlength="8" autocomplete="off" spellcheck="false"></label>
+        <p class="small muted" style="margin:-6px 0 12px">De collega kiest bij de eerste keer inloggen zelf een nieuw wachtwoord.</p>`}
+        <label class="field"><span>Rol</span><select class="input" name="role"><option value="medewerker">Medewerker</option><option value="admin">Kantoor / planning (admin)</option></select></label>
+        <button class="btn red">${I.plus} Collega aanmaken</button>
+      </form>
+      <h3 class="section">Collega's (${users.length})</h3>
+      <div class="list users">${users.map((u) => `
+        <div class="row user-row">
           <span class="avatar">${esc(initials(u.name))}</span>
-          <div class="main"><b style="font-family:inherit">${esc(u.name)}</b>${u.active ? '' : ' <span class="tag">INACTIEF</span>'}<div>${u.role === 'admin' ? 'Kantoor / admin' : 'Medewerker'}</div></div>
-          ${u.id !== store.user.id ? `<button class="btn ghost small" data-role="${esc(u.id)}" data-to="${u.role === 'admin' ? 'medewerker' : 'admin'}">${u.role === 'admin' ? 'Maak medewerker' : 'Maak admin'}</button>
-          <button class="btn ghost small" data-act="${esc(u.id)}" data-to="${u.active ? '0' : '1'}">${u.active ? 'Deactiveer' : 'Activeer'}</button>` : '<span class="small muted">jij</span>'}
+          <div class="main"><div class="item-name">${esc(u.name)}${u.active ? '' : ' <span class="tag">INACTIEF</span>'}</div><div class="item-sub">${u.role === 'admin' ? 'Kantoor / planning' : 'Medewerker'}</div></div>
+          ${u.id !== store.user.id ? `<div class="user-actions">
+            <button class="btn ghost small" data-role="${esc(u.id)}" data-to="${u.role === 'admin' ? 'medewerker' : 'admin'}">${u.role === 'admin' ? 'Maak medewerker' : 'Maak admin'}</button>
+            <button class="btn ghost small" data-act="${esc(u.id)}" data-to="${u.active ? '0' : '1'}">${u.active ? 'Deactiveer' : 'Activeer'}</button>
+            ${local ? '' : `<button class="btn ghost small" data-pw="${esc(u.id)}" data-name="${esc(u.name)}">Nieuw wachtwoord</button>`}
+            <button class="btn ghost small danger" data-del="${esc(u.id)}" data-name="${esc(u.name)}">Verwijderen</button></div>` : '<span class="small muted">jij</span>'}
         </div>`).join('')}</div>
-      ${store.mode === 'local' ? `
-        <h3 class="section">Demo-account toevoegen</h3>
-        <form id="uf" class="card">
-          <label class="field"><span>Naam</span><input class="input" name="name" required maxlength="60" placeholder="Bijv. Medewerker Magazijn 3"></label>
-          <label class="field"><span>Rol</span><select class="input" name="role"><option value="medewerker">Medewerker</option><option value="admin">Kantoor / admin</option></select></label>
-          <button class="btn red">Toevoegen</button>
-        </form>`
-      : notice('info', 'Nieuwe medewerker toevoegen', ' Zet de medewerker in de Excel-accountlijst (07_Accounts_PRIVE) en draai tools/maak_accounts.py op de Mac. Daarna staat hij hier. Rol en actief/inactief kun je hier wijzigen.')}`;
+      <p class="small muted" style="margin-top:10px">Verwijderen: een collega die nog nooit iets heeft geregistreerd wordt helemaal gewist. Heeft iemand wel iets uitgegeven of teruggebracht, dan wordt het account voorgoed uitgezet en blijft de naam in de historie staan.</p>`;
     $$('[data-role]', view).forEach((b) => (b.onclick = async () => { try { await store.updateUser(b.dataset.role, { role: b.dataset.to }); draw(notice('ok', 'Rol aangepast.')); } catch (e) { draw(notice('error', errMsg(e))); } }));
     $$('[data-act]', view).forEach((b) => (b.onclick = async () => { try { await store.updateUser(b.dataset.act, { active: b.dataset.to === '1' }); draw(notice('ok', 'Account bijgewerkt.')); } catch (e) { draw(notice('error', errMsg(e))); } }));
+    $$('[data-del]', view).forEach((b) => (b.onclick = async () => {
+      if (!confirm(`${b.dataset.name} verwijderen? Dit kan niet ongedaan worden gemaakt.`)) return;
+      try { const r = await store.deleteUser(b.dataset.del); draw(notice('ok', r === 'gewist' ? `${b.dataset.name} is verwijderd.` : `${b.dataset.name} is voorgoed uitgezet.`, r === 'gewist' ? '' : ' De naam blijft in de historie staan omdat er registraties zijn.')); }
+      catch (e) { draw(notice('error', 'Verwijderen mislukt.', ' ' + errMsg(e))); }
+    }));
+    $$('[data-pw]', view).forEach((b) => (b.onclick = async () => {
+      const pw = prompt(`Nieuw tijdelijk wachtwoord voor ${b.dataset.name} (min. 8 tekens). Geef het persoonlijk door.`);
+      if (pw == null) return;
+      try { await store.resetPassword(b.dataset.pw, pw); draw(notice('ok', `Nieuw wachtwoord ingesteld voor ${b.dataset.name}.`, ' Bij de volgende keer inloggen kiest hij/zij een eigen wachtwoord.')); }
+      catch (e) { draw(notice('error', 'Wachtwoord niet gewijzigd.', ' ' + errMsg(e))); }
+    }));
     const f = $('#uf', view);
-    if (f) f.onsubmit = async (ev) => { ev.preventDefault(); const d = new FormData(f); try { await store.addUser({ name: d.get('name'), role: d.get('role') }); draw(notice('ok', 'Account toegevoegd.')); } catch (e) { draw(notice('error', errMsg(e))); } };
+    f.name.oninput = () => { if (f.username && !f.username.dataset.touched) f.username.value = cleanUsername(f.name.value.trim().replace(/\s+/, '.')); };
+    if (f.username) f.username.oninput = () => (f.username.dataset.touched = '1');
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(f);
+      const btn = $('button', f); btn.disabled = true;
+      try {
+        const r = await store.createUser({ name: d.get('name'), username: d.get('username'), role: d.get('role'), password: d.get('password') });
+        draw(notice('ok', `${d.get('name')} is aangemaakt.`, local ? '' : ` Inloggen met: ${r?.username || d.get('username')} en het tijdelijke wachtwoord.`));
+      } catch (e) { btn.disabled = false; $('#uf', view).insertAdjacentHTML('afterbegin', notice('error', 'Niet aangemaakt.', ' ' + errMsg(e))); }
+    };
   };
   draw();
 }
@@ -876,11 +1207,23 @@ async function viewImport() {
         <label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input id="istest" type="checkbox" checked style="width:22px;height:22px"> Markeer als tijdelijke proefdata</label>
       </div>
       ${preview ? previewHtml(preview) : ''}
+      <h3 class="section">Vaste namen</h3>
+      <div class="card">
+        <p class="small muted" style="margin-top:0">${items.filter((i) => !i.soort).length} artikelen hebben nog geen vaste naam (bijv. "MBH-sluiting 9,5 t"). De app maakt die uit omschrijving + werklast; de originele omschrijving blijft bewaard. Per artikel aan te passen bij Voorraad.</p>
+        <button id="soorten" class="btn ghost" ${items.some((i) => !i.soort) ? '' : 'disabled'}>Namen automatisch invullen</button>
+      </div>
       <h3 class="section">Proefdata verwijderen</h3>
       <div class="card">
         <p class="small muted" style="margin-top:0">${testCount} artikelen gemarkeerd als PROEF. Verwijdert ook hun transacties en foto's.</p>
         <button id="del" class="btn outline-red" ${testCount ? '' : 'disabled'}>Verwijder alle proefdata</button>
       </div>`;
+    $('#soorten', view).onclick = async () => {
+      try {
+        const list = items.filter((i) => !i.soort).map((i) => ({ id: i.id, soort: soortFromDescription(i.description, i.wll_kg) })).filter((x) => x.soort);
+        await store.setSoort(list);
+        out = notice('ok', `${list.length} vaste namen ingevuld.`); viewImportRefresh();
+      } catch (e) { out = notice('error', 'Niet gelukt.', ' ' + errMsg(e)); draw(); }
+    };
     $('#seed', view).onclick = async () => {
       try {
         const res = await fetch('seed/proefdata.json', { cache: 'no-store' });
@@ -893,7 +1236,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.5.3');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.6.0');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -917,7 +1260,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.5.3');
+    const { mapRows } = await import('./importer.js?v=0.6.0');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -934,7 +1277,7 @@ function previewHtml(p) {
     ${p.skipped.length ? notice('info', `${p.skipped.length} overgeslagen`, ' ' + p.skipped.map((s) => `${s.sp} (rij ${s.row})`).join(', ') + ' — bestaan al.') : ''}
     ${p.errors.length ? notice('error', `${p.errors.length} rijen met fouten (worden niet geïmporteerd)`, ' ' + p.errors.map((e) => `Rij ${e.row}${e.sp ? ' ' + e.sp : ''}: ${e.message}`).join(' · ')) : ''}
     ${p.warnings.length ? notice('warn', 'Let op', ' ' + p.warnings.map((w) => `Rij ${w.row}: ${w.message}`).join(' · ')) : ''}
-    ${p.items.length ? `<table class="mini" style="margin:6px 0 12px"><tr><th>SP</th><th>Omschrijving</th><th>WLL</th><th>Keuring</th></tr>${p.items.slice(0, 8).map((i) => `<tr><td>${esc(i.sp_original)}</td><td>${esc(i.description || '')}</td><td>${esc(fmtKg(i.wll_kg))}</td><td>${esc(fmtDate(i.inspected_on))}</td></tr>`).join('')}${p.items.length > 8 ? `<tr><td colspan="4" class="muted">… en ${p.items.length - 8} meer</td></tr>` : ''}</table>
+    ${p.items.length ? `<table class="mini" style="margin:6px 0 12px"><tr><th>SP</th><th>Naam in app</th><th>WLL</th><th>Keuring</th></tr>${p.items.slice(0, 8).map((i) => `<tr><td>${esc(i.sp_original)}</td><td>${esc(i.soort || i.description || '')}<div class="muted" style="font-size:.8rem">${esc(i.description || '')}</div></td><td>${esc(fmtKg(i.wll_kg))}</td><td>${esc(fmtDate(i.inspected_on))}</td></tr>`).join('')}${p.items.length > 8 ? `<tr><td colspan="4" class="muted">… en ${p.items.length - 8} meer</td></tr>` : ''}</table>
       <button id="doimport" class="btn red">Importeer ${p.items.length} artikelen${p.isTest ? ' als proefdata' : ''}</button>` : ''}
     <button id="cancelimport" class="btn ghost">Annuleren</button>
   </div>`;
@@ -950,6 +1293,9 @@ async function route() {
     switch (name) {
       case 'login': case 'home': case '': return viewHome();
       case 'uitgeven': return viewIssue();
+      case 'projecten': return await viewProjects();
+      case 'project': return await viewProject(arg);
+      case 'project-bewerk': return await viewProjectEdit(arg);
       case 'retour': return await viewReturn();
       case 'schade': return viewDamage();
       case 'voorraad': return await viewInventory();
@@ -971,7 +1317,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.5.3');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.6.0');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

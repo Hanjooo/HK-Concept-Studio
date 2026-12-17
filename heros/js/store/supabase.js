@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.5.3';
-import { uid } from '../util.js?v=0.5.3';
-import { AppError } from './local.js?v=0.5.3';
+import { normalizeSp, cleanUsername } from '../sp.js?v=0.6.0';
+import { uid } from '../util.js?v=0.6.0';
+import { AppError } from './local.js?v=0.6.0';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {
@@ -15,6 +15,9 @@ const FRIENDLY = {
 
 function toAppError(error) {
   const msg = error?.message || String(error);
+  if (/PGRST20[25]|Could not find the (table|function)|schema cache/i.test(msg + ' ' + (error?.code || ''))) {
+    return new AppError('SETUP', 'Deze functie is nog niet geactiveerd in de database. Voer supabase/migratie_002_projecten.sql uit in Supabase (zie README).');
+  }
   const code = ERR_CODES.find((c) => msg.startsWith(c + ':'));
   if (code) return new AppError(code, FRIENDLY[code] || msg.slice(code.length + 1).trim().replace(/^./, (c) => c.toUpperCase()) + '.');
   if (/Failed to fetch|NetworkError|network/i.test(msg)) return new AppError('NETWORK', 'Geen verbinding met de server. Controleer internet en probeer opnieuw.');
@@ -71,7 +74,7 @@ export class SupabaseStore {
   async listUsers() {
     const { data, error } = await this.sb.from('profiles').select('*').order('name');
     if (error) throw toAppError(error);
-    return data;
+    return data.filter((u) => u.deleted !== true);
   }
   async userNames() { const m = {}; (await this.listUsers()).forEach((u) => (m[u.id] = u.name)); return m; }
   async addUser() {
@@ -91,7 +94,7 @@ export class SupabaseStore {
       const nq = normalizeSp(q).replace(/[%,()]/g, '');
       const digits = nq.replace(/^SP(?=\d)/, '');
       const t = q.replace(/[%,()]/g, '');
-      query = query.or(`sp_norm.ilike.%${digits}%,description.ilike.%${t}%`);
+      query = query.or(`sp_norm.ilike.%${digits}%,description.ilike.%${t}%,soort.ilike.%${t}%`);
     }
     const { data, error } = await query.limit(500);
     if (error) throw toAppError(error);
@@ -116,17 +119,17 @@ export class SupabaseStore {
     return data;
   }
 
-  async _uploadPhoto(blob, onProgress) {
+  async _uploadPhoto(blob, onProgress, folder = '') {
     onProgress?.('Foto uploaden…');
-    const path = `${this.user.id}/${new Date().toISOString().slice(0, 10)}/${uid()}.jpg`;
+    const path = `${this.user.id}/${folder ? folder + '/' : ''}${new Date().toISOString().slice(0, 10)}/${uid()}.jpg`;
     const { error } = await this.sb.storage.from(this.bucket).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
     if (error) throw new AppError('PHOTO_UPLOAD', 'Foto is niet opgeslagen (' + (error.message || 'uploadfout') + '). De registratie is niet uitgevoerd; probeer opnieuw.');
     onProgress?.('Foto opgeslagen, registratie verwerken…');
     return path;
   }
 
-  async issueItem(itemId) {
-    const tx = await this._rpc('issue_item', { p_item: itemId, p_location: this.location });
+  async issueItem(itemId, { projectId = null } = {}) {
+    const tx = await this._rpc('issue_item', projectId ? { p_item: itemId, p_location: this.location, p_project: projectId } : { p_item: itemId, p_location: this.location });
     return { tx, item: await this.getItem(itemId) };
   }
   async returnItem(itemId, { condition, note, photoBlob, onProgress }) {
@@ -173,5 +176,74 @@ export class SupabaseStore {
     const added = await this._rpc('admin_import_items', { p_rows: mapped, p_is_test: isTest, p_source: source, p_location: this.location });
     return { added };
   }
+  // ---------- Soorten ----------
+  async setSoort(list) { return this._rpc('admin_set_soort', { p_items: list }); }
+
+  // ---------- Projecten ----------
+  async listProjects({ status = '' } = {}) {
+    let q = this.sb.from('projects').select('*, project_members(user_id), project_lines(*)');
+    if (status) q = q.eq('status', status);
+    const { data, error } = await q.order('starts_on', { ascending: true, nullsFirst: false }).limit(300);
+    if (error) throw toAppError(error);
+    return data.map((p) => this._proj(p));
+  }
+  _proj(p) {
+    return { ...p, members: (p.project_members || []).map((m) => m.user_id), lines: (p.project_lines || []).sort((a, b) => a.sort - b.sort) };
+  }
+  async getProject(id) {
+    const { data, error } = await this.sb.from('projects').select('*, project_members(user_id), project_lines(*)').eq('id', id).maybeSingle();
+    if (error) throw toAppError(error);
+    return data ? this._proj(data) : null;
+  }
+  async saveProject(p) { return this._rpc('admin_save_project', { p }); }
+  async setProjectStatus(id, status) { return this._rpc('admin_set_project_status', { p_project: id, p_status: status }); }
+  async listProjectItems(projectId) {
+    const { data, error } = await this.sb.from('items').select('*').eq('project_id', projectId).eq('status', 'uitgegeven');
+    if (error) throw toAppError(error);
+    return data;
+  }
+
+  // ---------- Kratten / losse spullen ----------
+  async listLoose({ projectId, userId, open } = {}) {
+    let q = this.sb.from('loose_items').select('*').order('issued_at', { ascending: false }).limit(500);
+    if (projectId) q = q.eq('project_id', projectId);
+    if (userId) q = q.eq('issued_by', userId);
+    if (open) q = q.is('returned_at', null);
+    const { data, error } = await q;
+    if (error) throw toAppError(error);
+    return data;
+  }
+  async registerLoose({ projectId = null, lineId = null, kind, description, qty = 1, photoBlob, onProgress }) {
+    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht.');
+    const path = await this._uploadPhoto(photoBlob, onProgress, 'project');
+    return this._rpc('register_loose', { p_project: projectId, p_line: lineId, p_kind: kind, p_description: description, p_qty: qty, p_photo_path: path, p_location: this.location });
+  }
+  async returnLoose(id, { condition, note, photoBlob, onProgress }) {
+    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
+    const path = await this._uploadPhoto(photoBlob, onProgress, 'project');
+    return this._rpc('return_loose', { p_id: id, p_condition: condition, p_photo_path: path, p_note: note || null });
+  }
+  async getLoosePhotoUrl(path) {
+    const { data, error } = await this.sb.storage.from(this.bucket).createSignedUrl(path, 600);
+    if (error) throw new AppError('FORBIDDEN', 'Foto kan niet worden geopend.');
+    return data.signedUrl;
+  }
+
+  // ---------- Medewerkers (aanmaken/wachtwoord via Edge Function "gebruikers") ----------
+  async deleteUser(id) { return this._rpc('admin_delete_user', { p_user: id }); }
+  async _users(body) {
+    const { data, error } = await this.sb.functions.invoke('gebruikers', { body: { ...body, login_domain: this.loginDomain } });
+    if (error) {
+      let msg = error.message || 'Onbekende fout';
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch {}
+      if (/Failed to send|not found|404/i.test(msg)) msg = 'De functie "gebruikers" is nog niet geïnstalleerd in Supabase (zie README).';
+      throw new AppError('USERS', msg);
+    }
+    if (data?.error) throw new AppError('USERS', data.error);
+    return data;
+  }
+  async createUser({ name, username, role, password }) { return this._users({ action: 'create', name, username, role, password }); }
+  async resetPassword(userId, password) { return this._users({ action: 'reset', user_id: userId, password }); }
+
   async deleteTestData() { return { removed: await this._rpc('admin_delete_test_items', {}) }; }
 }
