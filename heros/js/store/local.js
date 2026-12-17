@@ -1,11 +1,11 @@
 // LOKALE DEMO-OPSLAG (IndexedDB in de browser van dit ene toestel).
 // Let op: deze gegevens worden NIET gedeeld met andere telefoons.
 // Voor gedeeld gebruik: zie supabase.js en README.md.
-import { normalizeSp } from '../sp.js?v=0.7.0';
-import { uid } from '../util.js?v=0.7.0';
+import { normalizeSp } from '../sp.js?v=0.8.0';
+import { uid } from '../util.js?v=0.8.0';
 
 const DB_NAME = 'heros-materiaal-demo';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const SESSION_KEY = 'heros.demo.session';
 
 const DEMO_USERS = [
@@ -48,6 +48,7 @@ export class LocalStore {
         if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('loose')) db.createObjectStore('loose', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('templates')) db.createObjectStore('templates', { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error || new Error('Lokale opslag niet beschikbaar (privévenster?).'));
@@ -154,19 +155,29 @@ export class LocalStore {
     });
   }
 
-  async returnItem(itemId, { condition, note, photoBlob, onProgress }) {
+  async uploadPhoto(blob) { const id = uid(); await this._put('photos', { id, blob, user_id: this.user.id, created_at: new Date().toISOString(), shared: true }); return id; }
+  async returnItem(itemId, { condition, note, photoBlob, photoPath, group = false, onProgress }) {
     this._requireUser();
-    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
+    if (!photoBlob && !photoPath) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
     if (!['in_orde', 'beschadigd', 'twijfel'].includes(condition)) throw new AppError('VALIDATION', 'Kies de staat van het artikel.');
     onProgress?.('Foto opslaan op dit toestel…');
     return this._mutate(itemId, (item) => {
       if (item.status !== 'uitgegeven') throw new AppError('NOT_ISSUED', `Dit artikel staat niet als uitgegeven (status: ${item.status}). Retour is niet geregistreerd.`);
       const newStatus = condition === 'in_orde' ? 'beschikbaar' : 'quarantaine';
-      const tx = this._newTx(item, 'retour', { condition, note: note || null, photo_ref: uid(), new_status: newStatus, project_id: item.project_id || null });
+      const tx = this._newTx(item, 'retour', { condition, note: note || null, photo_ref: photoPath || uid(), new_status: newStatus, project_id: item.project_id || null, group_photo: !!group });
       return { tx, item: { ...item, status: newStatus, holder_id: null, holder_name: null, project_id: null, status_since: tx.created_at, updated_at: tx.created_at } };
-    }, { photoBlob });
+    }, { photoBlob: photoPath ? null : photoBlob });
   }
-
+  async takeOverItem(itemId, { projectId = null } = {}) {
+    this._requireUser();
+    if (projectId) { const p = await this._get('projects', projectId); if (!p || p.status !== 'open') throw new AppError('VALIDATION', 'Project bestaat niet of is afgerond.'); }
+    return this._mutate(itemId, (item) => {
+      if (item.status !== 'uitgegeven') throw new AppError('NOT_ISSUED', `Dit artikel staat niet als uitgegeven (status: ${item.status}).`);
+      if (item.holder_id === this.user.id) throw new AppError('VALIDATION', 'Dit artikel staat al op jouw naam.');
+      const tx = this._newTx(item, 'uitgifte', { new_status: 'uitgegeven', project_id: projectId, note: 'Overgenomen van ' + (item.holder_name || 'onbekend') });
+      return { tx, item: { ...item, holder_id: this.user.id, holder_name: this.user.name, project_id: projectId, status_since: tx.created_at, updated_at: tx.created_at } };
+    });
+  }
   async reportDamage(itemId, { note, photoBlob, onProgress }) {
     this._requireUser();
     if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Maak een foto van de schade.');
@@ -272,7 +283,7 @@ export class LocalStore {
     const old = p.id ? await this._get('projects', p.id) : null;
     const rec = {
       id: old?.id || uid(), name: p.name.trim(), location_text: p.location_text?.trim() || null, starts_on: p.starts_on || null,
-      notes: p.notes?.trim() || null, status: old?.status || 'open', created_by: old?.created_by || this.user.id,
+      notes: p.notes?.trim() || null, ends_on: p.ends_on || null, address: p.address?.trim() || null, lat: p.lat ?? null, lng: p.lng ?? null, status: old?.status || 'open', created_by: old?.created_by || this.user.id,
       created_at: old?.created_at || now, updated_at: now, members: [...new Set(p.members || [])],
       lines: (p.lines || []).map((l, i) => ({ id: l.id || uid(), kind: l.kind, soort: l.soort?.trim() || null, description: l.description?.trim() || null,
         naam: l.naam?.trim() || null, wll_t: l.wll_t ?? null, wl_m: l.wl_m ?? null, qty: Math.max(1, parseInt(l.qty, 10) || 1), sort: i + 1 })),
@@ -311,18 +322,38 @@ export class LocalStore {
     tx.objectStore('loose').put(rec); await txDone(tx);
     return rec;
   }
-  async returnLoose(id, { condition, note, photoBlob, onProgress }) {
+  async returnLoose(id, { condition, note, photoBlob, photoPath, group = false, onProgress }) {
     this._requireUser();
-    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
+    if (!photoBlob && !photoPath) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
     onProgress?.('Foto opslaan op dit toestel…');
-    const now = new Date().toISOString(), photo = uid();
+    const now = new Date().toISOString(), photo = photoPath || uid();
     const tx = this.db.transaction(['loose', 'photos'], 'readwrite'); const st = tx.objectStore('loose');
     const r = await req(st.get(id));
     if (!r || r.returned_at) { tx.abort(); throw new AppError('NOT_ISSUED', 'Dit is al teruggemeld of bestaat niet.'); }
-    tx.objectStore('photos').put({ id: photo, blob: photoBlob, user_id: this.user.id, created_at: now });
-    const upd = { ...r, returned_at: now, returned_by: this.user.id, returned_by_name: this.user.name, return_photo_path: photo, return_condition: condition, return_note: note?.trim() || null };
+    if (!photoPath) tx.objectStore('photos').put({ id: photo, blob: photoBlob, user_id: this.user.id, created_at: now, shared: true });
+    const upd = { ...r, returned_at: now, returned_by: this.user.id, returned_by_name: this.user.name, return_photo_path: photo, return_condition: condition, return_note: note?.trim() || null, return_group: !!group };
     st.put(upd); await txDone(tx);
     return upd;
+  }
+  async addLooseDamagePhoto(id, { photoBlob, note }) {
+    this._requireUser();
+    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Maak een foto van de schade.');
+    const r = await this._get('loose', id);
+    if (!r || !r.returned_at || (r.returned_by !== this.user.id && this.user.role !== 'admin')) throw new AppError('NOT_FOUND', 'Niet gevonden of niet door jou teruggebracht.');
+    const photo = await this.uploadPhoto(photoBlob);
+    return this._put('loose', { ...r, damage_photo_path: photo, damage_note: note?.trim() || null, damage_at: new Date().toISOString() });
+  }
+  async pendingDamage() {
+    this._requireUser();
+    const txs = await this._all('transactions'); const out = []; const seen = new Set();
+    for (const t of txs.filter((t) => t.user_id === this.user.id && t.type === 'retour' && t.group_photo && t.condition !== 'in_orde').sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+      if (seen.has(t.item_id)) continue; seen.add(t.item_id);
+      if (txs.some((d) => d.item_id === t.item_id && d.type === 'schademelding' && d.created_at > t.created_at)) continue;
+      const item = await this._get('items', t.item_id);
+      if (item?.status === 'quarantaine') out.push({ item, tx: t });
+    }
+    (await this._all('loose')).filter((l) => l.returned_by === this.user.id && l.return_group && l.return_condition !== 'in_orde' && !l.damage_photo_path).forEach((l) => out.push({ loose: l }));
+    return out;
   }
   async getLoosePhotoUrl(path) {
     const p = await this._get('photos', path);
@@ -386,6 +417,20 @@ export class LocalStore {
     const n = p?.notes_list.find((x) => x.id === id);
     if (!n || (n.user_id !== this.user.id && this.user.role !== 'admin')) throw new AppError('FORBIDDEN', 'Alleen wie de notitie schreef of kantoor kan hem weghalen.');
     await this._patchProject(p.id, (q) => { q.notes_list = q.notes_list.filter((x) => x.id !== id); });
+  }
+
+  // ---------- Sjablonen ----------
+  async listTemplates() { this._requireUser(); return (await this._all('templates')).sort((a, b) => a.name.localeCompare(b.name, 'nl')); }
+  async saveTemplate(name, lines) {
+    this._requireAdmin();
+    if (!name?.trim()) throw new AppError('VALIDATION', 'Geef het sjabloon een naam.');
+    const old = (await this._all('templates')).find((t) => t.name.toLowerCase() === name.trim().toLowerCase());
+    const rec = { id: old?.id || uid(), name: old?.name || name.trim(), lines: lines || [], created_by: this.user.id, created_at: old?.created_at || new Date().toISOString() };
+    await this._put('templates', rec); return rec.id;
+  }
+  async deleteTemplate(id) { this._requireAdmin(); const t = this.db.transaction('templates', 'readwrite'); t.objectStore('templates').delete(id); await txDone(t); }
+  async projectHadActivity(projectId) {
+    return (await this._all('transactions')).some((t) => t.project_id === projectId) || (await this._all('loose')).some((l) => l.project_id === projectId);
   }
 
   // ---------- Medewerkers ----------

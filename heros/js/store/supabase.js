@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.7.0';
-import { uid } from '../util.js?v=0.7.0';
-import { AppError } from './local.js?v=0.7.0';
+import { normalizeSp, cleanUsername } from '../sp.js?v=0.8.0';
+import { uid } from '../util.js?v=0.8.0';
+import { AppError } from './local.js?v=0.8.0';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {
@@ -133,10 +133,17 @@ export class SupabaseStore {
     const tx = await this._rpc('issue_item', projectId ? { p_item: itemId, p_location: this.location, p_project: projectId } : { p_item: itemId, p_location: this.location });
     return { tx, item: await this.getItem(itemId) };
   }
-  async returnItem(itemId, { condition, note, photoBlob, onProgress }) {
-    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
-    const path = await this._uploadPhoto(photoBlob, onProgress);
-    const tx = await this._rpc('return_item', { p_item: itemId, p_condition: condition, p_photo_path: path, p_note: note || null, p_location: this.location });
+  async uploadPhoto(blob, onProgress) { return this._uploadPhoto(blob, onProgress, 'project'); }
+  async returnItem(itemId, { condition, note, photoBlob, photoPath, group = false, onProgress }) {
+    if (!photoBlob && !photoPath) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
+    const path = photoPath || await this._uploadPhoto(photoBlob, onProgress);
+    const args = { p_item: itemId, p_condition: condition, p_photo_path: path, p_note: note || null, p_location: this.location };
+    if (group) args.p_group = true;
+    const tx = await this._rpc('return_item', args);
+    return { tx, item: await this.getItem(itemId) };
+  }
+  async takeOverItem(itemId, { projectId = null } = {}) {
+    const tx = await this._rpc('take_over_item', { p_item: itemId, p_location: this.location, p_project: projectId });
     return { tx, item: await this.getItem(itemId) };
   }
   async reportDamage(itemId, { note, photoBlob, onProgress }) {
@@ -219,10 +226,44 @@ export class SupabaseStore {
     const path = await this._uploadPhoto(photoBlob, onProgress, 'project');
     return this._rpc('register_loose', { p_project: projectId, p_line: lineId, p_kind: kind, p_description: description, p_qty: qty, p_photo_path: path, p_location: this.location });
   }
-  async returnLoose(id, { condition, note, photoBlob, onProgress }) {
-    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
+  async returnLoose(id, { condition, note, photoBlob, photoPath, group = false, onProgress }) {
+    if (!photoBlob && !photoPath) throw new AppError('PHOTO_REQUIRED', 'Een foto is verplicht bij retour.');
+    const path = photoPath || await this._uploadPhoto(photoBlob, onProgress, 'project');
+    const args = { p_id: id, p_condition: condition, p_photo_path: path, p_note: note || null };
+    if (group) args.p_group = true;
+    return this._rpc('return_loose', args);
+  }
+  async addLooseDamagePhoto(id, { photoBlob, note, onProgress }) {
+    if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Maak een foto van de schade.');
     const path = await this._uploadPhoto(photoBlob, onProgress, 'project');
-    return this._rpc('return_loose', { p_id: id, p_condition: condition, p_photo_path: path, p_note: note || null });
+    return this._rpc('add_loose_damage_photo', { p_id: id, p_photo_path: path, p_note: note || null });
+  }
+  // Retouren met groepsfoto waarbij iets kapot/twijfel was en nog geen eigen schadefoto is gemaakt
+  async pendingDamage() {
+    try {
+      const { data: tx, error } = await this.sb.from('transactions').select('*').eq('user_id', this.user.id).eq('type', 'retour')
+        .eq('group_photo', true).neq('condition', 'in_orde').order('created_at', { ascending: false }).limit(100);
+      if (error) throw error;
+      const out = [];
+      if (tx.length) {
+        const ids = [...new Set(tx.map((t) => t.item_id))];
+        const [{ data: dmg }, { data: items }] = await Promise.all([
+          this.sb.from('transactions').select('item_id, created_at').in('item_id', ids).eq('type', 'schademelding'),
+          this.sb.from('items').select('*').in('id', ids)]);
+        const seen = new Set();
+        for (const t of tx) {
+          if (seen.has(t.item_id)) continue; seen.add(t.item_id);
+          if ((dmg || []).some((d) => d.item_id === t.item_id && d.created_at > t.created_at)) continue;
+          const item = (items || []).find((i) => i.id === t.item_id);
+          if (item && item.status === 'quarantaine') out.push({ item, tx: t });
+        }
+      }
+      const { data: lo, error: e2 } = await this.sb.from('loose_items').select('*').eq('returned_by', this.user.id).eq('return_group', true)
+        .neq('return_condition', 'in_orde').is('damage_photo_path', null).limit(100);
+      if (e2) throw e2;
+      lo.forEach((l) => out.push({ loose: l }));
+      return out;
+    } catch { return []; }
   }
   async getLoosePhotoUrl(path) {
     const { data, error } = await this.sb.storage.from(this.bucket).createSignedUrl(path, 600);
@@ -250,6 +291,21 @@ export class SupabaseStore {
   }
   async addNote(projectId, text) { return this._rpc('add_project_note', { p_project: projectId, p_text: text }); }
   async deleteNote(id) { return this._rpc('delete_project_note', { p_id: id }); }
+
+  // ---------- Sjablonen ----------
+  async listTemplates() {
+    const { data, error } = await this.sb.from('paklijst_templates').select('*').order('name');
+    if (error) throw toAppError(error);
+    return data;
+  }
+  async saveTemplate(name, lines) { return this._rpc('admin_save_template', { p_name: name, p_lines: lines }); }
+  async deleteTemplate(id) { return this._rpc('admin_delete_template', { p_id: id }); }
+  async projectHadActivity(projectId) {
+    const [{ count: a }, { count: b }] = await Promise.all([
+      this.sb.from('transactions').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
+      this.sb.from('loose_items').select('id', { count: 'exact', head: true }).eq('project_id', projectId)]);
+    return (a || 0) + (b || 0) > 0;
+  }
 
   // ---------- Medewerkers (aanmaken/wachtwoord via Edge Function "gebruikers") ----------
   async deleteUser(id) { return this._rpc('admin_delete_user', { p_user: id }); }

@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.7.0';
-import { LocalStore } from './store/local.js?v=0.7.0';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.7.0';
-import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.7.0';
-import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.7.0';
+import { CONFIG } from './config.js?v=0.8.0';
+import { LocalStore } from './store/local.js?v=0.8.0';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.8.0';
+import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.8.0';
+import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.8.0';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';
 const app = document.getElementById('app');
 let store;
 
@@ -29,6 +29,9 @@ const I = {
   scanText: '<svg class="inl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/></svg>',
   clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  qr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>',
   import: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>',
 };
 const TYPE_ICON = { uitgifte: I.plus, retour: I.check, schademelding: I.alert, statuswijziging: I.wrench, import: I.import };
@@ -115,6 +118,7 @@ function itemLine(i, extra = '') {
 function errMsg(e) { console.error(e); return e?.message || 'Er ging iets mis.'; }
 
 // ---------- Inloggen ----------
+function nextAfterLogin() { let n = ''; try { n = sessionStorage.getItem('heros.next') || ''; sessionStorage.removeItem('heros.next'); } catch {} return n || '#/home'; }
 async function viewLogin(errorText = '') {
   const head = `
     <div class="login">
@@ -127,7 +131,7 @@ async function viewLogin(errorText = '') {
       <p class="sub">Lokale demo zonder wachtwoorden. In de gedeelde versie logt iedere medewerker in met een eigen e-mailadres en wachtwoord.</p>
       <div class="userpick">${users.map((u) => `<button data-id="${esc(u.id)}"><span class="avatar">${esc(initials(u.name))}</span><span><b>${esc(u.name)}</b><br><span class="muted small">${u.role === 'admin' ? 'Kantoor / admin' : 'Medewerker'}</span></span></button>`).join('')}</div>
     </div>`;
-    $$('.userpick button').forEach((b) => (b.onclick = async () => { await store.loginDemo(b.dataset.id); location.hash = '#/home'; route(); }));
+    $$('.userpick button').forEach((b) => (b.onclick = async () => { await store.loginDemo(b.dataset.id); location.hash = nextAfterLogin(); route(); }));
   } else {
     app.innerHTML = `${head}
       <h2 class="page">Inloggen</h2>
@@ -142,7 +146,7 @@ async function viewLogin(errorText = '') {
       ev.preventDefault();
       const f = new FormData(ev.target);
       const btn = $('#lf button'); btn.disabled = true; btn.textContent = 'Bezig…';
-      try { await store.loginPassword(f.get('email'), f.get('password')); location.hash = store.mustChangePassword ? '#/wachtwoord' : '#/home'; route(); }
+      try { await store.loginPassword(f.get('email'), f.get('password')); location.hash = store.mustChangePassword ? '#/wachtwoord' : nextAfterLogin(); route(); }
       catch (e) { viewLogin(errMsg(e)); }
     };
   }
@@ -169,23 +173,29 @@ function viewHome() {
       <span class="chev">${I.chev}</span>
     </a>
     </div>
+    <div id="a2hs"></div>
     <h3 class="section">Snel naar</h3>
     <div class="quick">
+      <a href="#/waar"><span class="ic">${I.search}</span><strong>Waar is…?</strong><span>Zoek een SP-nummer</span></a>
+      <a href="#/projecten/kaart"><span class="ic">${I.pin}</span><strong>Kaart</strong><span>Waar gaat wat heen</span></a>
       <a href="#/voorraad"><span class="ic">${I.box}</span><strong>Voorraad</strong><span>Bekijk beschikbaar</span></a>
       <a href="#/schade"><span class="ic">${I.down}</span><strong>Meld schade</strong><span>Zet apart voor controle</span></a>
     </div>` });
-  store.listProjects({ status: 'open' }).then((list) => {
-    const mine = list.filter((p) => p.members.includes(store.user.id)).slice(0, 4);
-    const el = $('#homeProjects'); if (!el || !mine.length) return;
-    el.innerHTML = `<div class="home-proj"><div class="label" style="margin:0 0 8px">Mijn projecten</div>${mine.map((p) => `
-      <a class="proj-card" href="#/project/${esc(p.id)}"><div class="item-name">${esc(p.name)}</div>
-      <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''} · ${p.lines.reduce((n, l) => n + l.qty, 0)} stuks op de paklijst</div></a>`).join('')}</div>`;
-  }).catch(() => {});
-  Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: store.user.id, open: true }).catch(() => [])]).then(([l, lo]) => {
-    const n = l.filter((x) => x.holder_id === store.user.id).length + lo.length;
+  a2hsBanner($('#a2hs'));
+  Promise.all([store.listProjects({ status: 'open' }), store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: store.user.id, open: true }).catch(() => []), store.pendingDamage().catch(() => [])]).then(([list, l, lo, pend]) => {
+    const pm = Object.fromEntries(list.map((p) => [p.id, p]));
+    const mineItems = l.filter((x) => x.holder_id === store.user.id);
+    const n = mineItems.length + lo.length;
+    const late = [...mineItems.map((x) => x.project_id), ...lo.map((x) => x.project_id)].filter((pid) => pid && isLate(pm[pid])).length;
     const el = $('#mineCount'), ic = $('.action.secondary .ic');
-    if (el && n) el.textContent = `${n} ${n === 1 ? 'artikel' : 'artikelen'} op jouw naam`;
-    if (ic && n) ic.insertAdjacentHTML('beforeend', `<span class="ic-badge" aria-hidden="true">${n}</span>`);
+    if (el && n) el.innerHTML = `${n} ${n === 1 ? 'artikel' : 'artikelen'} op jouw naam${late ? ` · <b class="late-text">${late} te laat</b>` : ''}`;
+    if (el && pend.length) el.insertAdjacentHTML('beforeend', `<br><b class="late-text">${pend.length} schadefoto${pend.length === 1 ? '' : "'s"} nog maken</b>`);
+    if (ic && n) ic.insertAdjacentHTML('beforeend', `<span class="ic-badge ${late ? 'late' : ''}" aria-hidden="true">${n}</span>`);
+    const mine = list.filter((p) => p.members.includes(store.user.id)).slice(0, 4);
+    const hp = $('#homeProjects'); if (!hp || !mine.length) return;
+    hp.innerHTML = `<div class="home-proj"><div class="label" style="margin:0 0 8px">Mijn projecten</div>${mine.map((p) => `
+      <a class="proj-card" href="#/project/${esc(p.id)}"><div class="item-name">${esc(p.name)}</div>
+      <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''} · ${p.lines.reduce((m, x) => m + x.qty, 0)} stuks op de paklijst</div></a>`).join('')}</div>`;
   }).catch(() => {});
 }
 
@@ -295,7 +305,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.7.0');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.8.0');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -336,7 +346,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.7.0');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.8.0');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -429,6 +439,22 @@ function viewIssue() {
     onFound: (item, meta) => confirmIssue(view, item, meta),
   });
 }
+// Overnemen van een collega: artikel staat op iemand anders' naam en gaat nu met jou mee
+function takeOverBlock(item) {
+  if (item.status !== 'uitgegeven' || item.holder_id === store.user.id) return '';
+  return `${notice('warn', `Staat op naam van ${item.holder_name || 'een collega'}.`, ` Sinds ${fmtDateTime(item.status_since)}. Neem je het over? Dan komt het op jouw naam, zonder eerst retour te melden.`)}
+    <label class="confirm-line"><input type="checkbox" id="toCheck"> Ik neem dit over van ${esc(item.holder_name || 'deze collega')}</label>
+    <button id="takeOver" class="btn outline-red big" disabled>Overnemen van ${esc(item.holder_name || 'collega')}</button><div id="toErr"></div>`;
+}
+function bindTakeOver(view, item, projectId, onDone) {
+  const c = $('#toCheck', view), b = $('#takeOver', view); if (!c || !b) return;
+  c.onchange = () => (b.disabled = !c.checked);
+  b.onclick = async () => {
+    b.disabled = true;
+    try { onDone(await store.takeOverItem(item.id, { projectId })); }
+    catch (e) { $('#toErr', view).innerHTML = notice('error', 'Niet overgenomen.', ' ' + errMsg(e)); b.disabled = false; }
+  };
+}
 function confirmIssue(view, item, meta) {
   let error = '', busy = false;
   const render = () => {
@@ -437,7 +463,8 @@ function confirmIssue(view, item, meta) {
       <p class="step">Stap 2 van 2 — Controleer en bevestig</p>
       ${scanNote(meta)}
       ${itemCard(item)}
-      ${item.status === 'uitgegeven' ? notice('error', 'Al uitgegeven — niet opnieuw uit te geven.', ` Uitgegeven door ${item.holder_name || 'onbekend'} op ${fmtDateTime(item.status_since)}. Eerst retour melden.`) : ''}
+      ${item.status === 'uitgegeven' && item.holder_id === store.user.id ? notice('info', 'Dit artikel staat al op jouw naam.', '') : ''}
+      ${takeOverBlock(item)}
       ${item.status === 'quarantaine' ? notice('error', 'In quarantaine — niet uitleenbaar.', ' Kantoor moet het artikel eerst controleren en vrijgeven.') : ''}
       ${error}
       <div class="card" style="margin-top:14px"><div class="kv">
@@ -449,6 +476,7 @@ function confirmIssue(view, item, meta) {
         <button id="other" class="btn ghost">Ander nummer</button>
       </div>`;
     $('#other', view).onclick = () => viewIssue();
+    bindTakeOver(view, item, null, async (r) => done(view, { ok: true, title: 'Overgenomen', item: r.item, lines: [`${displaySp(r.item)} staat nu op jouw naam (was ${item.holder_name || 'onbekend'}).`, `${fmtDateTime(r.tx.created_at)} · ${r.tx.location}`], again: '#/uitgeven', againText: 'Nog een artikel uitgeven' }));
     $('#ok', view).onclick = async () => {
       busy = true; error = ''; render();
       try {
@@ -479,46 +507,206 @@ function done(view, { ok, title, item, lines, again, againText }) {
 }
 
 // ---------- Retour ----------
-// "Mijn meegenomen artikelen": SP-artikelen én kratten/losse spullen op jouw naam.
-// Eén of meer aanvinken -> per stuk foto + staat -> samen bevestigen.
+// "Mijn meegenomen artikelen", gegroepeerd per project (en "Los").
+// Kies een heel project of losse stuks; daarna "Alles met 1 foto" of "Per stuk".
+// Bij 1 foto: kapotte stuks aanvinken; die gaan in quarantaine en krijgen achteraf een eigen schadefoto.
 const entryName = (e) => (e.item ? `${itemName(e.item)} (${displaySp(e.item)})` : e.loose.description);
+const entryKey = (e) => (e.item ? 'I:' + e.item.id : 'L:' + e.loose.id);
+const entryProject = (e) => (e.item ? e.item.project_id : e.loose.project_id) || '';
+const LATE_DAYS = 3;
+function isLate(p) {
+  const d = p?.ends_on || p?.starts_on;
+  if (!d || p.status !== 'open') return false;
+  const lim = new Date(d + 'T23:59:59'); lim.setDate(lim.getDate() + LATE_DAYS);
+  return Date.now() > lim.getTime();
+}
+const lateTag = () => '<span class="late-tag">Te laat terug</span>';
+async function projectMap() { try { return Object.fromEntries((await store.listProjects()).map((p) => [p.id, p])); } catch { return {}; } }
 
 function pickerRow(e, key) {
   if (e.item) return `<label class="row"><input type="checkbox" data-sel="${esc(key)}">${itemLine(e.item, `${esc(fmtKg(e.item.wll_kg))} · uitgegeven ${esc(fmtDate(e.item.status_since))}${e.item.holder_id !== store.user.id ? ` · ${esc(e.item.holder_name || '')}` : ''}`)}</label>`;
   const l = e.loose;
   return `<label class="row"><input type="checkbox" data-sel="${esc(key)}">
     <div class="main"><div class="item-name">${esc(l.description)}${l.qty > 1 ? ` <span class="muted">× ${l.qty}</span>` : ''}</div>
-    <div class="item-sub">${l.kind === 'krat' ? 'Krat' : 'Los meegenomen'} · ${esc(fmtDate(l.issued_at))}${l.issued_by !== store.user.id ? ` · ${esc(l.issued_by_name)}` : ''}</div></div>
+    <div class="item-sub">${l.kind === 'krat' ? 'Krat' : l.kind === 'foto' ? 'Alleen foto' : 'Los meegenomen'} · ${esc(fmtDate(l.issued_at))}${l.issued_by !== store.user.id ? ` · ${esc(l.issued_by_name)}` : ''}</div></div>
     <span class="thumb-sm" data-lphoto="${esc(l.photo_path)}"></span></label>`;
 }
 
-function returnPicker(view, { entries, emptyText, backTo }) {
+async function returnPicker(view, { entries, emptyText, backTo, projects = null }) {
+  if (!entries.length) { view.innerHTML = `<div class="card empty">${esc(emptyText)}</div>`; return; }
+  const pm = projects || await projectMap();
   const sel = new Set();
-  const keyOf = (e) => (e.item ? 'I:' + e.item.id : 'L:' + e.loose.id);
-  view.innerHTML = entries.length ? `
-      <div class="list checklist">${entries.map((e) => pickerRow(e, keyOf(e))).join('')}</div>
-      <div class="row-actions"><button type="button" class="btn ghost small" id="selAll">Alles selecteren</button></div>
-      <button id="goReturn" class="btn red big" disabled>${I.check} Retour melden</button>`
-    : `<div class="card empty">${esc(emptyText)}</div>`;
+  const groups = new Map();
+  entries.forEach((e) => { const k = pm[entryProject(e)] ? entryProject(e) : ''; (groups.get(k) || groups.set(k, []).get(k)).push(e); });
+  const order = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : (pm[a].starts_on || '').localeCompare(pm[b].starts_on || '')));
+  view.innerHTML = `
+    ${order.map((g, gi) => { const p = pm[g]; const list = groups.get(g); return `
+      <div class="ret-group">
+        <label class="ret-ghead"><input type="checkbox" data-gsel="${gi}">
+          <span class="main"><span class="item-name">${p ? esc(p.name) : 'Los (geen project)'}</span>
+          <span class="item-sub">${list.length} stuk${list.length === 1 ? '' : 's'}${p ? ` · ${esc(fmtDay(p.starts_on))}` : ''}</span></span>
+          ${p && isLate(p) ? lateTag() : ''}</label>
+        <div class="list checklist" data-g="${gi}">${list.map((e) => pickerRow(e, entryKey(e))).join('')}</div>
+      </div>`; }).join('')}
+    <div class="row-actions"><button type="button" class="btn ghost small" id="selAll">Alles selecteren</button></div>
+    <button id="goReturn" class="btn red big" disabled>${I.check} Retour melden</button>`;
   bindLoosePhotos(view);
   const go = $('#goReturn', view);
-  const sync = () => { if (go) { go.disabled = !sel.size; go.innerHTML = `${I.check} Retour melden${sel.size ? ` (${sel.size})` : ''}`; } };
-  $$('[data-sel]', view).forEach((c) => (c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); sync(); }));
-  const all = $('#selAll', view);
-  if (all) all.onclick = () => { const on = sel.size !== entries.length; $$('[data-sel]', view).forEach((c) => { c.checked = on; on ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); }); sync(); };
-  if (go) go.onclick = () => returnBatch(view.closest('#view') || view, entries.filter((e) => sel.has(keyOf(e))), { backTo });
+  const sync = () => {
+    go.disabled = !sel.size; go.innerHTML = `${I.check} Retour melden${sel.size ? ` (${sel.size})` : ''}`;
+    order.forEach((g, gi) => { const c = $(`[data-gsel="${gi}"]`, view), keys = groups.get(g).map(entryKey), n = keys.filter((k) => sel.has(k)).length; c.checked = n === keys.length; c.indeterminate = n > 0 && n < keys.length; });
+  };
+  const setKey = (k, on) => { on ? sel.add(k) : sel.delete(k); const c = $(`[data-sel="${CSS.escape(k)}"]`, view); if (c) c.checked = on; };
+  $$('[data-sel]', view).forEach((c) => (c.onchange = () => { setKey(c.dataset.sel, c.checked); sync(); }));
+  $$('[data-gsel]', view).forEach((c) => (c.onchange = () => { groups.get(order[+c.dataset.gsel]).forEach((e) => setKey(entryKey(e), c.checked)); sync(); }));
+  $('#selAll', view).onclick = () => { const on = sel.size !== entries.length; entries.forEach((e) => setKey(entryKey(e), on)); sync(); };
+  go.onclick = () => {
+    const chosen = entries.filter((e) => sel.has(entryKey(e)));
+    const root = view.closest('#view') || view;
+    if (chosen.length === 1) return returnBatch(root, chosen, { backTo });
+    chooseReturnMode(root, chosen, { backTo });
+  };
+}
+
+function chooseReturnMode(view, entries, { backTo }) {
+  view.innerHTML = `
+    <p class="step">${entries.length} stuks terugbrengen. Hoe wil je inleveren?</p>
+    <button class="mode-card rec" id="mGroup">${I.camera}<span><strong>Alles met 1 foto</strong><small>Eén foto van alles samen, bijvoorbeeld de open krat. Is er iets kapot? Dat vink je aan en fotografeer je apart.</small></span></button>
+    <button class="mode-card" id="mEach">${I.check}<span><strong>Per stuk</strong><small>Eigen foto en staat per artikel.</small></span></button>
+    <div class="small muted" style="margin:10px 2px">${entries.map((e) => esc(entryName(e))).join(' · ')}</div>
+    <button class="btn ghost" id="back">Terug</button>`;
+  $('#mGroup', view).onclick = () => returnGroup(view, entries, { backTo });
+  $('#mEach', view).onclick = () => returnBatch(view, entries, { backTo });
+  $('#back', view).onclick = () => (location.hash === backTo ? route() : (location.hash = backTo));
+}
+
+function returnGroup(view, entries, { backTo }) {
+  const st = { photoBlob: null, photoUrl: null, anyDamage: null, dmg: new Map(), busy: false, progress: '', error: '' };
+  const back = () => (location.hash === backTo ? route() : (location.hash = backTo));
+  const render = () => {
+    const damaged = [...st.dmg.keys()];
+    const ready = st.photoBlob && (st.anyDamage === false || (st.anyDamage === true && damaged.length)) && !st.busy;
+    view.innerHTML = `
+      <p class="step">Maak één foto van alles samen (bijvoorbeeld de open krat).</p>
+      ${st.photoUrl ? `<img class="photo-preview" src="${st.photoUrl}" alt="Foto"><label class="btn ghost" for="gp" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
+        : `<label class="photo-btn" for="gp">${I.camera}Foto van alles samen<span class="small muted" style="font-weight:400">Verplicht</span></label>`}
+      <input id="gp" class="sr-only" type="file" accept="image/*" capture="environment">
+      <p class="label" style="margin-top:18px;font-weight:600;color:var(--ink)">Is er iets kapot of twijfel?</p>
+      <div class="yn"><button type="button" data-yn="0" class="${st.anyDamage === false ? 'sel' : ''}">Nee, alles in orde</button><button type="button" data-yn="1" class="${st.anyDamage === true ? 'sel' : ''}">Ja, 1 of meer</button></div>
+      ${st.anyDamage === true ? `<p class="small muted" style="margin:12px 2px 6px">Tik aan wat kapot is of twijfel. De rest gaat als "in orde" terug.</p>
+        <div class="list dmg-list">${entries.map((e) => { const k = entryKey(e), d = st.dmg.get(k); return `
+          <div class="row dmg-row ${d ? 'on' : ''}"><div class="main"><div class="item-name">${esc(entryName(e))}</div></div>
+            <div class="seg"><button type="button" data-d="${esc(k)}:" class="${!d ? 'sel' : ''}">In orde</button><button type="button" data-d="${esc(k)}:beschadigd" class="${d === 'beschadigd' ? 'sel bad' : ''}">Kapot</button><button type="button" data-d="${esc(k)}:twijfel" class="${d === 'twijfel' ? 'sel bad' : ''}">Twijfel</button></div></div>`; }).join('')}</div>
+        ${damaged.length ? notice('info', `${damaged.length} stuk${damaged.length === 1 ? '' : 's'} naar quarantaine.`, ' Na het bevestigen maak je daar een eigen foto van.') : ''}` : ''}
+      ${st.error}
+      ${st.busy ? `<div class="notice info"><span class="spinner"></span><div><strong>${esc(st.progress)}</strong></div></div>` : ''}
+      <button id="ok" class="btn red big" ${ready ? '' : 'disabled'}>${I.check} Retour bevestigen (${entries.length})</button>
+      <button id="cancel" class="btn ghost" ${st.busy ? 'disabled' : ''}>Annuleren</button>`;
+    $('#gp', view).onchange = async (ev) => {
+      const f = ev.target.files?.[0]; if (!f) return;
+      try { st.photoBlob = await compressImage(f); st.photoUrl && URL.revokeObjectURL(st.photoUrl); st.photoUrl = URL.createObjectURL(st.photoBlob); st.error = ''; }
+      catch (e) { st.error = notice('error', 'Foto kon niet worden verwerkt.', ' ' + errMsg(e)); }
+      render();
+    };
+    $$('[data-yn]', view).forEach((b) => (b.onclick = () => { st.anyDamage = b.dataset.yn === '1'; if (!st.anyDamage) st.dmg.clear(); render(); }));
+    $$('[data-d]', view).forEach((b) => (b.onclick = () => { const i = b.dataset.d.lastIndexOf(':'); const k = b.dataset.d.slice(0, i), v = b.dataset.d.slice(i + 1); v ? st.dmg.set(k, v) : st.dmg.delete(k); render(); }));
+    $('#cancel', view).onclick = back;
+    $('#ok', view).onclick = async () => {
+      st.busy = true; st.error = ''; st.progress = 'Foto uploaden…'; render();
+      let path;
+      try { path = await store.uploadPhoto(st.photoBlob, (m) => { st.progress = m; render(); }); }
+      catch (e) { st.busy = false; st.error = notice('error', 'Foto niet opgeslagen. Er is niets geregistreerd.', ' ' + errMsg(e)); return render(); }
+      const results = [];
+      for (const e of entries) {
+        const k = entryKey(e), condition = st.dmg.get(k) || 'in_orde';
+        st.progress = `${entryName(e)}: opslaan…`; render();
+        try {
+          if (e.item) { const r = await store.returnItem(e.item.id, { condition, note: condition === 'in_orde' ? '' : 'Teruggebracht met groepsfoto; schadefoto volgt', photoPath: path, group: true }); results.push({ e, condition, item: r.item }); }
+          else { await store.returnLoose(e.loose.id, { condition, note: '', photoPath: path, group: true }); results.push({ e, condition }); }
+        } catch (err) { results.push({ e, condition, error: errMsg(err) }); }
+      }
+      st.busy = false;
+      const okDamaged = results.filter((r) => !r.error && r.condition !== 'in_orde').map((r) => (r.item ? { item: r.item } : { loose: { ...r.e.loose, returned_by: store.user.id } }));
+      returnSummary(view, results, { backTo, onDamage: okDamaged.length ? () => damageAfter(view, okDamaged, { backTo }) : null });
+    };
+  };
+  render();
+}
+
+function returnSummary(view, results, { backTo, onDamage }) {
+  const ok = results.filter((r) => !r.error), bad = results.filter((r) => r.error);
+  const back = () => (location.hash === backTo ? route() : (location.hash = backTo));
+  view.innerHTML = `
+    <div class="success"><div class="big-ic ${bad.length ? 'warn' : 'ok'}">${bad.length ? I.alert : I.check}</div><h2>${ok.length} retour${ok.length === 1 ? '' : 'en'} geregistreerd</h2>
+      <p class="muted">${esc(fmtDateTime(new Date().toISOString()))} · ${esc(store.user.name)}</p></div>
+    ${bad.length ? notice('error', `${bad.length} niet geregistreerd.`, ' ' + bad.map((r) => `${entryName(r.e)}: ${r.error}`).join(' · ')) : ''}
+    <div class="list">${ok.map((r) => `<div class="row"><div class="main"><div class="item-name">${esc(entryName(r.e))}</div><div class="item-sub">${r.condition === 'in_orde' ? 'In orde, direct weer beschikbaar' : r.condition === 'twijfel' ? 'Twijfel: quarantaine' : 'Kapot: quarantaine'}</div></div></div>`).join('')}</div>
+    ${onDamage ? `${notice('warn', 'Maak nu een foto van wat kapot is.', ' Dan weet kantoor precies wat er mis is.')}<button class="btn red big" id="dmg">${I.camera} Schadefoto's maken</button>` : ''}
+    <div style="margin-top:12px"><button class="btn ${onDamage ? 'ghost' : 'red big'}" id="again">${onDamage ? 'Later doen' : 'Verder'}</button><a class="btn ghost" href="#/home">Naar start</a></div>`;
+  if (onDamage) $('#dmg', view).onclick = onDamage;
+  $('#again', view).onclick = back;
+}
+
+// Schadefoto's achteraf (na een groepsretour)
+function damageAfter(view, entries, { backTo }) {
+  const st = entries.map((e) => ({ ...e, photoBlob: null, photoUrl: null, note: '', done: false, error: '' }));
+  let busy = false;
+  const back = () => (location.hash === backTo ? route() : (location.hash = backTo));
+  const complete = (s) => s.photoBlob && s.note.trim();
+  const render = () => {
+    const open = st.filter((s) => !s.done);
+    if (!open.length) { toast("Schadefoto's opgeslagen"); return back(); }
+    view.innerHTML = `
+      <p class="step">Maak per kapot stuk een foto en schrijf kort wat er mis is.</p>
+      ${st.map((s, k) => s.done ? '' : `
+        <div class="ret-block">
+          <div class="card"><div class="item-name" style="font-weight:700;font-size:1.08rem">${esc(entryName(s))}</div><div class="small muted">In quarantaine</div></div>
+          <div class="card">
+            ${s.photoUrl ? `<img class="photo-preview" src="${s.photoUrl}" alt="Foto"><label class="btn ghost" for="dp${k}" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
+              : `<label class="photo-btn" for="dp${k}">${I.camera}Foto van de schade</label>`}
+            <input id="dp${k}" class="sr-only" type="file" accept="image/*" capture="environment" data-dp="${k}">
+            <label class="field" style="margin-top:12px"><span>Wat is er mis?</span><textarea class="input" data-dn="${k}" maxlength="500" placeholder="Bijv. pen krom, borging weg">${esc(s.note)}</textarea></label>
+            ${s.error}
+          </div>
+        </div>`).join('')}
+      ${busy ? '<div class="notice info"><span class="spinner"></span><div><strong>Opslaan…</strong></div></div>' : ''}
+      <button id="ok" class="btn red big" ${open.some(complete) && !busy ? '' : 'disabled'}>${I.check} Opslaan</button>
+      <button id="later" class="btn ghost">Later doen</button>`;
+    $$('[data-dp]', view).forEach((inp) => (inp.onchange = async (ev) => {
+      const s = st[+inp.dataset.dp], f = ev.target.files?.[0]; if (!f) return;
+      try { s.photoBlob = await compressImage(f); s.photoUrl && URL.revokeObjectURL(s.photoUrl); s.photoUrl = URL.createObjectURL(s.photoBlob); s.error = ''; }
+      catch (e) { s.error = notice('error', 'Foto kon niet worden verwerkt.', ' ' + errMsg(e)); }
+      render();
+    }));
+    $$('[data-dn]', view).forEach((t) => (t.oninput = () => { st[+t.dataset.dn].note = t.value; $('#ok', view).disabled = !(st.some((s) => !s.done && complete(s)) && !busy); }));
+    $('#later', view).onclick = back;
+    $('#ok', view).onclick = async () => {
+      busy = true; render();
+      for (const s of st.filter((x) => !x.done && complete(x))) {
+        try {
+          if (s.item) await store.reportDamage(s.item.id, { note: s.note, photoBlob: s.photoBlob });
+          else await store.addLooseDamagePhoto(s.loose.id, { note: s.note, photoBlob: s.photoBlob });
+          s.done = true;
+        } catch (e) { s.error = notice('error', 'Niet opgeslagen.', ' ' + errMsg(e)); }
+      }
+      busy = false; render();
+    };
+  };
+  render();
 }
 
 async function viewReturn() {
   const view = layout({ tab: 'home', back: '#/home', title: 'Retour melden' });
-  const [items, loose] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: store.user.id, open: true }).catch(() => [])]);
+  const [items, loose, pending] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: store.user.id, open: true }).catch(() => []), store.pendingDamage().catch(() => [])]);
   const mine = items.filter((i) => i.holder_id === store.user.id).sort((a, b) => (a.status_since || '').localeCompare(b.status_since || ''));
   const entries = [...mine.map((item) => ({ item })), ...loose.map((l) => ({ loose: l }))];
   view.innerHTML = `
+    ${pending.length ? `<div class="card pending-card">${notice('warn', `Nog ${pending.length} schadefoto${pending.length === 1 ? '' : "'s"} maken`, ` ${pending.map((e) => entryName(e)).join(', ')}`)}<button class="btn red" id="pend">${I.camera} Nu maken</button></div>` : ''}
     <h3 class="section" style="margin-top:8px">Mijn meegenomen artikelen <span class="muted">(${entries.length})</span></h3>
     <div id="picker"></div>
     <h3 class="section">Staat het artikel er niet bij?</h3>
     <div id="otherFind"></div>`;
+  const pb = $('#pend', view); if (pb) pb.onclick = () => damageAfter(view, pending, { backTo: '#/retour' });
   returnPicker($('#picker', view), { entries, emptyText: 'Er staat niets op jouw naam.', backTo: '#/retour' });
   findStep($('#otherFind', view), { compact: true, onFound: (item, meta) => returnOther(view, item, meta) });
 }
@@ -683,25 +871,27 @@ function projectState(p, items, loose) {
   return { lines, extraItems: free, extraLoose, missing, outstanding: items.length + openLoose.length };
 }
 
-async function viewProjects() {
+async function viewProjects(arg) {
   const view = layout({ tab: 'projecten', title: 'Projecten', wide: true });
-  let status = 'open';
-  const names = await store.userNames().catch(() => ({}));
+  let status = arg === 'kaart' ? 'kaart' : 'open';
+  const [names, out, loose] = await Promise.all([store.userNames().catch(() => ({})), store.listItems({ status: 'uitgegeven' }).catch(() => []), store.listLoose({ open: true }).catch(() => [])]);
+  const outCount = {}; [...out, ...loose].forEach((x) => { if (x.project_id) outCount[x.project_id] = (outCount[x.project_id] || 0) + 1; });
   const draw = async () => {
+    if (status === 'kaart') return projectsMap($('#plist', view), await store.listProjects({ status: 'open' }), names, outCount);
     const list = await store.listProjects({ status });
     const mine = list.filter((p) => p.members.includes(store.user.id));
     const others = list.filter((p) => !p.members.includes(store.user.id));
-    const card = (p) => `<a class="proj-card" href="#/project/${esc(p.id)}">
-        <div class="item-name">${esc(p.name)}</div>
-        <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''}</div>
-        <div class="item-sub">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'} · ${p.lines.reduce((n, l) => n + l.qty, 0)} stuks op de paklijst</div></a>`;
+    const card = (p) => { const late = isLate(p) && outCount[p.id]; return `<a class="proj-card ${late ? 'is-late' : ''}" href="#/project/${esc(p.id)}">
+        <div class="item-name">${esc(p.name)} ${late ? lateTag() : ''}</div>
+        <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}${p.address ? ` · ${esc(p.address)}` : p.location_text ? ` · ${esc(p.location_text)}` : ''}</div>
+        <div class="item-sub">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'} · ${p.lines.reduce((n, l) => n + l.qty, 0)} op de paklijst${outCount[p.id] ? ` · ${outCount[p.id]} uitstaand` : ''}</div></a>`; };
     $('#plist', view).innerHTML = (status === 'open' && mine.length ? `<h3 class="section">Mijn projecten</h3><div class="proj-grid">${mine.map(card).join('')}</div>` : '')
       + (others.length || !mine.length ? `<h3 class="section">${status === 'open' && mine.length ? 'Andere projecten' : status === 'open' ? 'Open projecten' : 'Afgeronde projecten'}</h3>
         ${others.length ? `<div class="proj-grid">${others.map(card).join('')}</div>` : '<div class="card empty">Geen projecten.</div>'}` : '');
   };
   view.innerHTML = `
     ${isAdmin() ? `<a class="btn red" href="#/project-bewerk/nieuw" style="margin-bottom:14px">${I.plus} Nieuw project</a>` : ''}
-    <div class="chips"><button data-s="open" class="on">Open</button><button data-s="afgerond">Afgerond</button></div>
+    <div class="chips"><button data-s="open" class="${status === 'open' ? 'on' : ''}">Open</button><button data-s="afgerond">Afgerond</button><button data-s="kaart" class="${status === 'kaart' ? 'on' : ''}">${I.pin} Kaart</button></div>
     <div id="plist"></div>`;
   $$('[data-s]', view).forEach((b) => (b.onclick = () => { status = b.dataset.s; $$('[data-s]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
   draw();
@@ -735,27 +925,40 @@ function membersPicker(root, users, selected) {
 }
 
 async function viewProjectEdit(id) {
-  const isNew = id === 'nieuw';
-  const view = layout({ tab: 'projecten', back: isNew ? '#/projecten' : `#/project/${id}`, title: isNew ? 'Nieuw project' : 'Project bewerken' });
+  const copyOf = /^kopie-/.test(id || '') ? id.slice(6) : null;
+  const isNew = id === 'nieuw' || !!copyOf;
+  const view = layout({ tab: 'projecten', back: copyOf ? `#/project/${copyOf}` : isNew ? '#/projecten' : `#/project/${id}`, title: copyOf ? 'Project kopiëren' : isNew ? 'Nieuw project' : 'Project bewerken' });
   if (!isAdmin()) { view.innerHTML = notice('error', 'Alleen planning/kantoor kan projecten maken.'); return; }
-  const [p, users, items] = await Promise.all([isNew ? null : store.getProject(id), store.listUsers(), store.listItems({})]);
+  const [src, users, items, templates] = await Promise.all([copyOf ? store.getProject(copyOf) : isNew ? null : store.getProject(id), store.listUsers(), store.listItems({}), store.listTemplates().catch(() => null)]);
+  const p = src && copyOf ? { ...src, id: null, name: 'Kopie van ' + src.name, starts_on: null, ends_on: null, lines: src.lines.map((l) => ({ ...l, id: undefined })) } : src;
   const namen = [...new Set([...NAMEN.filter((n) => n !== 'Sluiting'), 'Sluiting', ...items.map((i) => parseSoort(i.soort).naam).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'nl'));
   const available = items.filter((i) => i.status === 'beschikbaar');
-  const st = { name: p?.name || '', location_text: p?.location_text || '', starts_on: p?.starts_on || new Date().toISOString().slice(0, 10), notes: p?.notes || '',
+  const st = { name: p?.name || '', location_text: p?.location_text || '', starts_on: p?.starts_on || new Date().toISOString().slice(0, 10), ends_on: p?.ends_on || '', notes: p?.notes || '',
+    address: p?.address || '', lat: p?.lat ?? null, lng: p?.lng ?? null, geoFor: p?.lat != null ? (p?.address || '') : null, geoLabel: '',
     members: new Set(p?.members || []),
     lines: (p?.lines || []).map((l) => { const lp = lineParts(l); return { id: l.id, kind: l.kind, naam: lp.naam, wll: numIn(lp.wll_t), wl: numIn(lp.wl_m), qty: l.qty, description: l.description || '' }; }) };
-  if (isNew && !st.lines.length) st.lines.push({ kind: 'soort', naam: '', wll: '', wl: '', qty: 1 });
+  if (isNew && !copyOf && !st.lines.length) st.lines.push({ kind: 'soort', naam: '', wll: '', wl: '', qty: 1 });
+  const tplLines = (t) => (t.lines || []).map((l) => ({ kind: l.kind, naam: l.naam || '', wll: numIn(l.wll_t), wl: numIn(l.wl_m), qty: l.qty || 1, description: l.description || '' }));
   let err = '', dragFrom = null;
   view.innerHTML = `
     <form id="pf" class="card">
       <label class="field"><span>Projectnaam</span><input class="input" name="name" required maxlength="80" value="${esc(st.name)}" placeholder="Bijv. Hijswerk haven Moerdijk"></label>
       <label class="field"><span>Klant / locatie</span><input class="input" name="location_text" maxlength="120" value="${esc(st.location_text)}"></label>
-      <label class="field"><span>Datum</span><input class="input" type="date" name="starts_on" value="${esc(st.starts_on)}"></label>
+      <label class="field"><span>Adres (optioneel, voor de kaart en route)</span><input class="input" name="address" id="addr" maxlength="200" value="${esc(st.address)}" placeholder="Bijv. Middenweg 2, Moerdijk" autocomplete="off"></label>
+      <div class="small" id="geo" style="margin:-6px 2px 12px"></div>
+      <div class="two-col">
+        <label class="field"><span>Begindatum</span><input class="input" type="date" name="starts_on" value="${esc(st.starts_on)}"></label>
+        <label class="field"><span>Einddatum (optioneel)</span><input class="input" type="date" name="ends_on" value="${esc(st.ends_on)}"></label>
+      </div>
       <label class="field"><span>Notitie voor de machinist (optioneel)</span><textarea class="input" name="notes" maxlength="500" placeholder="Bijv. nieuwe banden meenemen, oude zijn rafelig">${esc(st.notes)}</textarea></label>
     </form>
     <h3 class="section">Wie gaat er mee?</h3>
     <div id="members"></div>
     <h3 class="section">Paklijst</h3>
+    ${templates ? `<div class="tpl-row">
+      <select class="input" id="tpl"><option value="">Standaard-paklijst laden…</option>${templates.map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${(t.lines || []).length} regels)</option>`).join('')}</select>
+      <button type="button" class="btn ghost small" id="tplSave">Bewaar als standaard</button>
+      ${templates.length ? '<button type="button" class="btn ghost small danger" id="tplDel" hidden>Verwijder standaard</button>' : ''}</div>` : ''}
     <datalist id="namen">${namen.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
     <div id="lines"></div>
     <div class="scan-row" style="margin-top:10px">
@@ -765,7 +968,39 @@ async function viewProjectEdit(id) {
     <div id="err"></div>
     <button id="save" class="btn red big" style="margin-top:18px">${isNew ? 'Project aanmaken' : 'Opslaan'}</button>`;
   const f = $('#pf', view);
-  f.oninput = () => { const d = new FormData(f); st.name = d.get('name'); st.location_text = d.get('location_text'); st.starts_on = d.get('starts_on'); st.notes = d.get('notes'); };
+  f.oninput = () => { const d = new FormData(f); st.name = d.get('name'); st.location_text = d.get('location_text'); st.starts_on = d.get('starts_on'); st.ends_on = d.get('ends_on'); st.notes = d.get('notes'); st.address = d.get('address'); };
+  const geoInfo = () => { const g = $('#geo', view); if (!g) return;
+    g.innerHTML = !st.address.trim() ? '' : st.geoFor === st.address.trim() && st.lat != null ? `<span class="ok-text">Gevonden op de kaart</span>${st.geoLabel ? ` <span class="muted">· ${esc(st.geoLabel)}</span>` : ''}`
+      : st.geoFor === st.address.trim() ? '<span class="warn-text">Adres niet gevonden op de kaart.</span> <span class="muted">Opslaan kan wel; controleer straat en plaats.</span>' : '<span class="muted">Wordt bij opslaan op de kaart gezet.</span>'; };
+  const doGeo = async () => {
+    const q = st.address.trim(); if (!q || st.geoFor === q) return geoInfo();
+    $('#geo', view).innerHTML = '<span class="muted">Adres zoeken…</span>';
+    try { const g = await geocode(q); st.geoFor = q; if (g) { st.lat = g.lat; st.lng = g.lng; st.geoLabel = g.label; } else { st.lat = null; st.lng = null; st.geoLabel = ''; } }
+    catch { st.geoFor = null; $('#geo', view).innerHTML = '<span class="warn-text">Adres zoeken lukt nu niet (geen internet?).</span>'; return; }
+    geoInfo();
+  };
+  $('#addr', view).onchange = doGeo; geoInfo();
+  const tpl = $('#tpl', view), tDel = $('#tplDel', view);
+  if (tpl) tpl.onchange = () => {
+    const t = templates.find((x) => x.id === tpl.value); if (tDel) tDel.hidden = !t; if (!t) return;
+    const has = st.lines.some((l) => (l.kind === 'krat' ? l.description?.trim() : l.naam?.trim()));
+    if (has && !confirm(`Regels uit "${t.name}" onderaan de paklijst toevoegen?`)) return;
+    st.lines = [...st.lines.filter((l) => (l.kind === 'krat' ? l.description?.trim() : l.naam?.trim())), ...tplLines(t)];
+    drawLines(); toast(`"${t.name}" geladen`);
+  };
+  if (tDel) tDel.onclick = async () => {
+    const t = templates.find((x) => x.id === tpl.value); if (!t || !confirm(`Standaard-paklijst "${t.name}" verwijderen? Projecten blijven zoals ze zijn.`)) return;
+    try { await store.deleteTemplate(t.id); toast('Verwijderd'); templates.splice(templates.indexOf(t), 1); tpl.querySelector(`option[value="${CSS.escape(t.id)}"]`)?.remove(); tpl.value = ''; tDel.hidden = true; } catch (e) { toast(errMsg(e)); }
+  };
+  const ts = $('#tplSave', view);
+  if (ts) ts.onclick = async () => {
+    const lines = collectLines(); if (typeof lines === 'string') return showErr(lines);
+    if (!lines.length) return showErr('De paklijst is nog leeg.');
+    const name = prompt('Naam van de standaard-paklijst (bestaat hij al, dan wordt hij bijgewerkt):', st.name || ''); if (!name?.trim()) return;
+    try { await store.saveTemplate(name.trim(), lines.map(({ id: _i, ...l }) => l)); toast(`Standaard "${name.trim()}" opgeslagen`);
+      const fresh = await store.listTemplates().catch(() => null); if (fresh && tpl) { templates.splice(0, templates.length, ...fresh); tpl.innerHTML = `<option value="">Standaard-paklijst laden…</option>${fresh.map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${(t.lines || []).length} regels)</option>`).join('')}`; } }
+    catch (e) { showErr('Opslaan mislukt. ' + errMsg(e)); }
+  };
   membersPicker($('#members', view), users, st.members);
 
   const metaFor = (l, k) => {
@@ -841,9 +1076,8 @@ async function viewProjectEdit(id) {
   drawLines();
   $('#addS', view).onclick = () => { st.lines.push({ kind: 'soort', naam: '', wll: '', wl: '', qty: 1 }); drawLines(); $(`[data-n="${st.lines.length - 1}"]`, view)?.focus(); };
   $('#addK', view).onclick = () => { st.lines.push({ kind: 'krat', description: 'Grijze krat', qty: 1 }); drawLines(); };
-  $('#save', view).onclick = async () => {
-    const showErr = (m) => { $('#err', view).innerHTML = notice('error', m); $('#err', view).scrollIntoView({ block: 'center' }); };
-    if (!String(st.name || '').trim()) return showErr('Geef het project een naam.');
+  function showErr(m) { $('#err', view).innerHTML = notice('error', m); $('#err', view).scrollIntoView({ block: 'center' }); }
+  function collectLines() {
     const lines = [];
     for (const l of st.lines) {
       const qty = Math.max(1, parseInt(l.qty, 10) || 1);
@@ -851,13 +1085,22 @@ async function viewProjectEdit(id) {
       const naam = normalizeNaam(l.naam).naam;
       if (!naam) continue;
       const w = parseWll(l.wll), wl = parseMeters(l.wl);
-      if (w.bad) return showErr(`WLL bij "${naam}" is geen getal. Vul tonnen in, bijv. 9,5.`);
-      if (Number.isNaN(wl)) return showErr(`Werklengte bij "${naam}" is geen getal. Vul meters in, bijv. 6.`);
+      if (w.bad) return `WLL bij "${naam}" is geen getal. Vul tonnen in, bijv. 9,5.`;
+      if (Number.isNaN(wl)) return `Werklengte bij "${naam}" is geen getal. Vul meters in, bijv. 6.`;
       lines.push({ id: l.id, kind: 'soort', naam, wll_t: w.t, wl_m: wl, soort: lineSoort(naam, w.t), qty });
     }
+    return lines;
+  }
+  $('#save', view).onclick = async () => {
+    if (!String(st.name || '').trim()) return showErr('Geef het project een naam.');
+    if (st.ends_on && st.starts_on && st.ends_on < st.starts_on) return showErr('De einddatum ligt vóór de begindatum.');
+    const lines = collectLines(); if (typeof lines === 'string') return showErr(lines);
     $('#save', view).disabled = true;
+    if (st.address.trim() && st.geoFor !== st.address.trim()) await doGeo();
+    const hasPos = st.address.trim() && st.geoFor === st.address.trim() && st.lat != null;
     try {
-      const pid = await store.saveProject({ id: isNew ? null : id, name: st.name, location_text: st.location_text, starts_on: st.starts_on, notes: st.notes, members: [...st.members], lines });
+      const pid = await store.saveProject({ id: isNew ? null : id, name: st.name, location_text: st.location_text, starts_on: st.starts_on, ends_on: st.ends_on || null, notes: st.notes,
+        address: st.address.trim() || null, lat: hasPos ? st.lat : null, lng: hasPos ? st.lng : null, members: [...st.members], lines });
       toast(isNew ? 'Project aangemaakt' : 'Project opgeslagen');
       location.hash = `#/project/${pid}`;
     } catch (e) { $('#save', view).disabled = false; showErr('Opslaan mislukt. ' + errMsg(e)); }
@@ -872,6 +1115,9 @@ async function viewProject(id) {
     store.listSpots(id).catch(() => null), store.listNotes(id).catch(() => null)]);
   const s = projectState(p, items, loose);
   const open = p.status === 'open';
+  const late = open && isLate(p) && s.outstanding;
+  const allBack = isAdmin() && open && !s.outstanding && (loose.length || await store.projectHadActivity(id).catch(() => false));
+  const dmgLoose = loose.filter((x) => x.returned_at && x.return_condition && x.return_condition !== 'in_orde');
   const canDel = (by) => by === store.user.id || isAdmin();
   const chip = (i) => `<a class="sp-chip" href="#/item/${esc(i.id)}">${esc(displaySp(i))}</a>`;
   const lphoto = (x) => `<span class="thumb-sm" data-lphoto="${esc(x.photo_path)}" title="${esc(x.description)}"></span>`;
@@ -879,10 +1125,14 @@ async function viewProject(id) {
   const setupMissing = spots === null || notes === null;
   view.innerHTML = `
     <div class="proj-head">
-      <div class="small muted">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''}${open ? '' : ' · <b>afgerond</b>'}</div>
+      <div class="small muted">${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}${p.location_text ? ` · ${esc(p.location_text)}` : ''}${open ? '' : ' · <b>afgerond</b>'}</div>
       <h2 class="page" style="margin:2px 0 4px">${esc(p.name)}</h2>
       <div class="small muted">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'}</div>
+      ${p.address ? `<div class="addr-row">${I.pin}<span>${esc(p.address)}</span><a class="btn ghost small" href="${esc(routeUrl(p))}" target="_blank" rel="noopener">Route</a></div>
+        ${p.lat != null ? '<div class="map-box mini" id="pmini"></div>' : ''}` : ''}
     </div>
+    ${late ? notice('error', 'Te laat terug.', ` De einddatum was ${fmtDay(p.ends_on || p.starts_on)}; er staan nog ${s.outstanding} stuks uit.`) : ''}
+    ${allBack ? `<div class="card allback">${notice('ok', 'Alles is terug.', ' Wil je het project afronden?')}<button class="btn red" id="finish">${I.check} Project afronden</button></div>` : ''}
     ${p.notes ? `<div class="plan-note"><div class="label">Notitie van planning</div><p>${esc(p.notes)}</p></div>` : ''}
     ${s.missing && open && s.outstanding ? notice('warn', `Nog ${s.missing} stuk${s.missing === 1 ? '' : 's'} van de paklijst niet meegenomen.`, '') : open && p.lines.length && !s.missing ? notice('ok', 'Paklijst compleet.', '') : ''}
     <h3 class="section">Paklijst</h3>
@@ -920,11 +1170,20 @@ async function viewProject(id) {
         ${canDel(n.user_id) ? `<button class="iconbtn" data-delnote="${esc(n.id)}" aria-label="Notitie weghalen">✕</button>` : ''}</div>`).join('')}</div>
     <div class="note-add"><textarea class="input" id="noteText" maxlength="1000" placeholder="Bijv. 1 sluiting pen loopt stroef"></textarea>
       <button class="btn ghost" id="addNote" disabled>Notitie plaatsen</button></div>`}
+    ${isAdmin() && dmgLoose.length ? `<h3 class="section">Retour met schade of twijfel</h3><div class="spots">${dmgLoose.map((x) => `
+      <div class="card spot"><span class="thumb-lg" data-lphoto="${esc(x.damage_photo_path || x.return_photo_path)}"></span>
+        <div class="main"><span class="place-tag">${x.return_condition === 'twijfel' ? 'Twijfel' : 'Kapot'}</span><div class="spot-note">${esc(x.description)}</div>
+        <div class="small">${esc(x.damage_note || x.return_note || (x.return_group && !x.damage_photo_path ? 'Schadefoto nog niet gemaakt' : ''))}</div>
+        <div class="small muted">${esc(x.returned_by_name || '')} · ${esc(fmtDateTime(x.returned_at))}</div></div></div>`).join('')}</div>` : ''}
     <h3 class="section">Retour</h3>
     ${s.outstanding ? `<button class="btn red big" id="ret">${I.check} Retour melden (${s.outstanding} uitstaand)</button>` : '<div class="card empty">Niets uitstaand voor dit project.</div>'}
     ${isAdmin() ? `<h3 class="section">Planning</h3><div class="scan-row">
       <a class="btn ghost" href="#/project-bewerk/${esc(p.id)}">Bewerken</a>
+      <a class="btn ghost" href="#/project-bewerk/kopie-${esc(p.id)}">Kopiëren</a>
+      <a class="btn ghost" href="#/labels/${esc(p.id)}">${I.qr} QR-labels</a>
       <button class="btn ghost" id="status">${open ? 'Project afronden' : 'Heropenen'}</button></div>` : ''}`;
+  if (p.lat != null && $('#pmini', view)) loadLeaflet().then((L) => { const el = $('#pmini', view); if (!el) return; const m = makeMap(L, el); L.marker([p.lat, p.lng], { icon: pinIcon(L, late) }).addTo(m); m.setView([p.lat, p.lng], 13); setTimeout(() => m.invalidateSize(), 50); }).catch(() => { const el = $('#pmini', view); if (el) el.remove(); });
+  const fin = $('#finish', view); if (fin) fin.onclick = async () => { try { await store.setProjectStatus(p.id, 'afgerond'); toast('Project afgerond'); viewProject(p.id); } catch (err) { toast(errMsg(err)); } };
   bindLoosePhotos(view);
   const lineById = (lid) => s.lines.find((l) => l.id === lid);
   $$('[data-scan]', view).forEach((b) => (b.onclick = () => projectScan(view, p, lineById(b.dataset.scan))));
@@ -979,7 +1238,8 @@ function projectConfirm(view, p, line, item, meta) {
   const wrongSoort = line && !itemMatchesLine(item, line);
   const blocked = item.status !== 'beschikbaar';
   view.innerHTML = `${scanNote(meta)}${itemCard(item)}
-    ${item.status === 'uitgegeven' ? notice('error', 'Al uitgegeven.', ` Staat op naam van ${item.holder_name || 'onbekend'}. Eerst retour melden.`) : ''}
+    ${item.status === 'uitgegeven' && item.holder_id === store.user.id ? notice('info', 'Staat al op jouw naam.', item.project_id === p.id ? ' En hoort al bij dit project.' : '') : ''}
+    ${takeOverBlock(item)}
     ${item.status === 'quarantaine' ? notice('error', 'In quarantaine — niet uitleenbaar.', '') : ''}
     ${!blocked && wrongSoort ? notice('warn', `Dit is een ${itemName(item)}.`, ` De regel vraagt ${lineTitle(line)}. Je kunt het toch meenemen; het komt dan bij "Extra meegenomen".`) : ''}
     <div id="err"></div>
@@ -988,6 +1248,7 @@ function projectConfirm(view, p, line, item, meta) {
     <button id="back" class="btn ghost">Terug naar project</button>`;
   $('#other', view).onclick = () => projectScan(view, p, line);
   $('#back', view).onclick = () => viewProject(p.id);
+  bindTakeOver(view, item, p.id, () => { toast(`${displaySp(item)} overgenomen`); viewProject(p.id); });
   $('#ok', view).onclick = async () => {
     $('#ok', view).disabled = true;
     try { await store.issueItem(item.id, { projectId: p.id }); toast(`${displaySp(item)} meegenomen`); viewProject(p.id); }
@@ -1096,23 +1357,162 @@ function spotForm(view, p) {
   render();
 }
 
+// ---------- Kaart (Leaflet + OpenStreetMap) en adres zoeken ----------
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  return (leafletP ||= new Promise((res, rej) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+    sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error('De kaart kon niet laden. Controleer de internetverbinding.')); };
+    document.head.appendChild(sc);
+  }));
+}
+const pinIcon = (L, late) => L.divIcon({ className: '', html: `<span class="map-pin ${late ? 'late' : ''}"></span>`, iconSize: [26, 26], iconAnchor: [13, 26], popupAnchor: [0, -24] });
+function makeMap(L, el) {
+  const map = L.map(el, { scrollWheelZoom: false });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  return map;
+}
+const routeUrl = (p) => (p.lat != null && p.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address || '')}`);
+
+async function geocode(q) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl,be,de&accept-language=nl&q=' + encodeURIComponent(q), { signal: ctl.signal, headers: { Accept: 'application/json' } });
+    const j = await r.json();
+    return j[0] ? { lat: +j[0].lat, lng: +j[0].lon, label: j[0].display_name } : null;
+  } finally { clearTimeout(t); }
+}
+
+async function projectsMap(el, list, names, outCount) {
+  const withPos = list.filter((p) => p.lat != null && p.lng != null);
+  const without = list.filter((p) => p.lat == null || p.lng == null);
+  el.innerHTML = `<div class="map-box" id="pmap"></div>
+    ${without.length ? `<p class="small muted" style="margin:10px 2px">Zonder adres: ${without.map((p) => `<a href="#/project/${esc(p.id)}">${esc(p.name)}</a>`).join(', ')}</p>` : ''}`;
+  if (!withPos.length) { $('#pmap', el).innerHTML = '<div class="map-empty">Nog geen projecten met een adres. Vul bij "Bewerken" een adres in.</div>'; return; }
+  try {
+    const L = await loadLeaflet();
+    const map = makeMap(L, $('#pmap', el));
+    const pts = withPos.map((p) => {
+      const late = isLate(p) && outCount[p.id];
+      L.marker([p.lat, p.lng], { icon: pinIcon(L, late) }).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}<br>
+        ${esc(p.members.map((m) => names[m] || '?').join(', ') || 'Nog niemand ingepland')}<br>${outCount[p.id] ? `${outCount[p.id]} uitstaand${late ? ' · <b style="color:#C8102E">te laat</b>' : ''}<br>` : ''}
+        <a href="#/project/${esc(p.id)}">Open project</a> · <a href="${esc(routeUrl(p))}" target="_blank" rel="noopener">Route</a>`);
+      return [p.lat, p.lng];
+    });
+    pts.length === 1 ? map.setView(pts[0], 12) : map.fitBounds(pts, { padding: [30, 30], maxZoom: 13 });
+    setTimeout(() => map.invalidateSize(), 50);
+  } catch (e) { $('#pmap', el).innerHTML = `<div class="map-empty">${esc(errMsg(e))}</div>`; }
+}
+
+// ---------- Waar is…? ----------
+function viewWhere() {
+  const view = layout({ tab: 'home', back: '#/home', title: 'Waar is…?' });
+  findStep(view, {
+    stepText: 'Scan of typ het SP-nummer',
+    onFound: async (item, meta) => {
+      let p = null, spots = [];
+      if (item.project_id) { p = await store.getProject(item.project_id).catch(() => null); spots = p ? await store.listSpots(p.id).catch(() => []) : []; }
+      const sp = spots[0];
+      view.innerHTML = `${scanNote(meta)}${itemCard(item)}
+        ${item.status === 'beschikbaar' ? notice('ok', `Beschikbaar in ${item.location || store.location}.`, '') : ''}
+        ${item.status === 'quarantaine' ? notice('warn', 'In quarantaine bij kantoor.', ' Wacht op controle.') : ''}
+        ${item.status === 'uitgegeven' ? notice('info', `Bij ${item.holder_name || 'onbekend'}`, ` sinds ${fmtDateTime(item.status_since)}${p ? `, voor project ${p.name}` : ''}.`) : ''}
+        ${p ? `<a class="proj-card" href="#/project/${esc(p.id)}" style="margin-top:12px"><div class="item-name">${esc(p.name)}</div><div class="item-sub">${esc(fmtDay(p.starts_on))}${p.address ? ' · ' + esc(p.address) : p.location_text ? ' · ' + esc(p.location_text) : ''}</div></a>` : ''}
+        ${sp ? `<h3 class="section">Laatst gezien</h3><div class="card spot">${sp.photo_path ? `<span class="thumb-lg" data-lphoto="${esc(sp.photo_path)}"></span>` : ''}<div class="main"><span class="place-tag">${esc(PLACES[sp.place] || sp.place)}</span>${sp.note ? `<div class="spot-note">${esc(sp.note)}</div>` : ''}<div class="small muted">${esc(sp.created_by_name)} · ${esc(fmtDateTime(sp.created_at))}</div></div></div>` : ''}
+        <button class="btn red big" id="again" style="margin-top:16px">${I.search} Ander nummer zoeken</button>
+        <a class="btn ghost" href="#/item/${esc(item.id)}">Geschiedenis van dit artikel</a>`;
+      bindLoosePhotos(view);
+      $('#again', view).onclick = () => viewWhere();
+    },
+  });
+}
+
+// ---------- QR-labels voor kratten (Dymo) ----------
+let qrP = null;
+function loadQr() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return (qrP ||= new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+    sc.onload = () => res(window.qrcode); sc.onerror = () => { qrP = null; rej(new Error('QR-code kon niet laden. Controleer de internetverbinding.')); };
+    document.head.appendChild(sc);
+  }));
+}
+const LABEL_SIZES = { '99012': { w: 89, h: 36, name: 'Dymo 99012 — 89 × 36 mm' }, '11354': { w: 57, h: 32, name: 'Dymo 11354 — 57 × 32 mm' }, '11352': { w: 54, h: 25, name: 'Dymo 11352 — 54 × 25 mm' } };
+async function viewLabels(id) {
+  const view = layout({ tab: 'projecten', back: `#/project/${id}`, title: 'Labels printen' });
+  if (!isAdmin()) { view.innerHTML = notice('error', 'Alleen voor kantoor/planning.'); return; }
+  const p = await store.getProject(id);
+  if (!p) { view.innerHTML = notice('error', 'Project niet gevonden.'); return; }
+  const krat = p.lines.filter((l) => l.kind === 'krat').reduce((n, l) => n + l.qty, 0) || 1;
+  const st = { n: krat, size: localStorage.getItem('heros.label') || '99012' };
+  const url = location.origin + location.pathname + '#/project/' + p.id;
+  view.innerHTML = `
+    <p class="step">Plak een label op elke krat. Scannen met de camera van de telefoon opent dit project, met paklijst en waar het staat.</p>
+    <div class="card">
+      <label class="field"><span>Labelrol</span><select class="input" id="lsize">${Object.entries(LABEL_SIZES).map(([k, v]) => `<option value="${k}" ${st.size === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Aantal labels</span><input class="input" id="ln" type="number" min="1" max="50" inputmode="numeric" value="${st.n}"></label>
+    </div>
+    <div id="lprev" class="label-sheet"></div>
+    <div id="lerr"></div>
+    <button class="btn red big" id="print">${I.qr} Printen</button>
+    <p class="small muted">Tip: kies in het printvenster de Dymo-printer en het juiste labelformaat, schaal 100%.</p>`;
+  const draw = async () => {
+    try {
+      const qrcode = await loadQr();
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      const svg = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+      const sz = LABEL_SIZES[st.size];
+      $('#lprev', view).innerHTML = Array.from({ length: st.n }, (_, i) => `
+        <div class="qr-label" style="width:${sz.w}mm;height:${sz.h}mm"><div class="qr">${svg}</div>
+          <div class="qr-tx"><div class="qr-brand">HEROS · krat</div><div class="qr-name">${esc(p.name)}</div><div class="qr-sub">${esc(fmtDay(p.starts_on))}${st.n > 1 ? ` · ${i + 1}/${st.n}` : ''}</div></div></div>`).join('');
+      let ps = document.getElementById('label-page'); if (!ps) { ps = document.createElement('style'); ps.id = 'label-page'; document.head.appendChild(ps); }
+      ps.textContent = `@media print { @page { size: ${sz.w}mm ${sz.h}mm; margin: 0; } }`;
+    } catch (e) { $('#lerr', view).innerHTML = notice('error', errMsg(e)); }
+  };
+  $('#lsize', view).onchange = (e) => { st.size = e.target.value; try { localStorage.setItem('heros.label', st.size); } catch {} draw(); };
+  $('#ln', view).oninput = (e) => { st.n = Math.max(1, Math.min(50, parseInt(e.target.value, 10) || 1)); draw(); };
+  $('#print', view).onclick = () => { document.body.classList.add('printing-labels'); window.print(); setTimeout(() => document.body.classList.remove('printing-labels'), 500); };
+  draw();
+}
+
+// ---------- App op het beginscherm ----------
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+function a2hsSteps() {
+  return `<div class="a2hs-steps">
+    <div><b>iPhone (Safari)</b><ol><li>Tik onderin op de deelknop (vierkant met pijl omhoog).</li><li>Kies <b>Zet op beginscherm</b>.</li><li>Tik op <b>Voeg toe</b>.</li></ol></div>
+    <div><b>Android (Chrome)</b><ol><li>Tik rechtsboven op ⋮.</li><li>Kies <b>App installeren</b> of <b>Toevoegen aan startscherm</b>.</li><li>Bevestig.</li></ol></div></div>`;
+}
+function a2hsBanner(el) {
+  if (!el || isStandalone() || !window.matchMedia?.('(pointer: coarse)').matches) return;
+  try { if (localStorage.getItem('heros.a2hs') === 'weg') return; } catch {}
+  el.innerHTML = `<div class="card a2hs"><div class="a2hs-top"><b>Zet de app op je beginscherm</b><button class="iconbtn" id="a2x" aria-label="Niet meer tonen">✕</button></div>
+    <p class="small muted" style="margin:4px 0 8px">Dan opent hij als een echte app, zonder adresbalk.</p>
+    <details><summary>Zo doe je dat${IS_IOS ? ' op je iPhone' : ''}</summary>${a2hsSteps()}</details></div>`;
+  $('#a2x', el).onclick = () => { try { localStorage.setItem('heros.a2hs', 'weg'); } catch {} el.innerHTML = ''; };
+}
+
 // ---------- Kantoor: uitstaand per medewerker ----------
 async function viewOutstanding() {
   const view = layout({ tab: 'profiel', back: '#/profiel', title: 'Uitstaand per medewerker', wide: true });
   if (!isAdmin()) { view.innerHTML = notice('error', 'Alleen voor kantoor/admin.'); return; }
-  const [out, loose] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ open: true }).catch(() => [])]);
+  const [out, loose, pm] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ open: true }).catch(() => []), projectMap()]);
+  const lateOf = (pid) => (pid && isLate(pm[pid]) ? ' ' + lateTag() : '');
+  const nLate = [...out, ...loose].filter((x) => x.project_id && isLate(pm[x.project_id])).length;
   const groups = new Map();
   out.forEach((i) => { const k = i.holder_name || 'Onbekend'; (groups.get(k) || groups.set(k, []).get(k)).push(i); });
   loose.forEach((l) => { const k = l.issued_by_name || 'Onbekend'; (groups.get(k) || groups.set(k, []).get(k)).push({ loose: l }); });
   const names = [...groups.keys()].sort((a, b) => a.localeCompare(b));
   view.innerHTML = `
-    <p class="sub">${out.length + loose.length} stuks uitstaand, bij ${names.length} medewerker${names.length === 1 ? '' : 's'}.</p>
+    <p class="sub">${out.length + loose.length} stuks uitstaand, bij ${names.length} medewerker${names.length === 1 ? '' : 's'}.${nLate ? ` <b class="late-text">${nLate} te laat terug.</b>` : ''}</p>
     <a class="btn ghost small" href="#/activiteit" style="margin-bottom:16px">Retourfoto's controleren (Activiteit → Retour)</a>
     ${names.length ? names.map((n) => `
       <h3 class="section">${esc(n)} <span class="muted">(${groups.get(n).length})</span></h3>
       <div class="list">${groups.get(n).sort((a, b) => (a.status_since || a.loose?.issued_at || '').localeCompare(b.status_since || b.loose?.issued_at || '')).map((i) => i.loose
-        ? `<a href="#/project/${esc(i.loose.project_id || '')}"><div class="main"><div class="item-name">${esc(i.loose.description)}${i.loose.qty > 1 ? ' × ' + i.loose.qty : ''}</div><div class="item-sub">${i.loose.kind === 'krat' ? 'Krat' : i.loose.kind === 'foto' ? 'Alleen foto' : 'Los'} · sinds ${esc(fmtDate(i.loose.issued_at))}</div></div><span class="thumb-sm" data-lphoto="${esc(i.loose.photo_path)}"></span></a>`
-        : `<a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))} · sinds ${esc(fmtDate(i.status_since))}`)}</a>`).join('')}
+        ? `<a href="#/project/${esc(i.loose.project_id || '')}"><div class="main"><div class="item-name">${esc(i.loose.description)}${i.loose.qty > 1 ? ' × ' + i.loose.qty : ''}</div><div class="item-sub">${i.loose.kind === 'krat' ? 'Krat' : i.loose.kind === 'foto' ? 'Alleen foto' : 'Los'} · sinds ${esc(fmtDate(i.loose.issued_at))}${pm[i.loose.project_id] ? ' · ' + esc(pm[i.loose.project_id].name) : ''}${lateOf(i.loose.project_id)}</div></div><span class="thumb-sm" data-lphoto="${esc(i.loose.photo_path)}"></span></a>`
+        : `<a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))} · sinds ${esc(fmtDate(i.status_since))}${pm[i.project_id] ? ' · ' + esc(pm[i.project_id].name) : ''}${lateOf(i.project_id)}`)}</a>`).join('')}
       </div>`).join('') : '<div class="card empty">Er staat niets uit.</div>'}`;
   bindLoosePhotos(view);
 }
@@ -1300,6 +1700,7 @@ function viewProfile() {
         <a href="#/admin/import"><div class="main"><b style="font-family:inherit">Artikelen importeren</b><div>Excel-bestand of proefdata laden</div></div>${I.chev}</a>
         <a href="#/activiteit"><div class="main"><b style="font-family:inherit">Alle transacties en foto's</b><div>Uitgifte, retour, schade, correcties</div></div>${I.chev}</a>
       </div>` : ''}
+    <details class="card a2hs-card" ${isStandalone() ? '' : ''}><summary><b>App op je beginscherm zetten</b></summary>${a2hsSteps()}</details>
     ${store.mode !== 'local' ? `<div class="list" style="margin-top:12px"><a href="#/wachtwoord"><div class="main"><b style="font-family:inherit">Wachtwoord wijzigen</b></div>${I.chev}</a></div>` : ''}
     <div style="margin-top:22px">
       <button id="logout" class="btn outline-red">${store.mode === 'local' ? 'Wissel van account' : 'Uitloggen'}</button>
@@ -1450,7 +1851,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.7.0');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.8.0');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -1474,7 +1875,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.7.0');
+    const { mapRows } = await import('./importer.js?v=0.8.0');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -1500,17 +1901,22 @@ function previewHtml(p) {
 // ---------- Router ----------
 async function route() {
   const hash = location.hash.replace(/^#\/?/, '') || 'home';
-  if (!store.user) { if (hash !== 'login') history.replaceState(null, '', '#/login'); return viewLogin(); }
+  if (!store.user) {
+    if (hash !== 'login') { if (hash !== 'home') { try { sessionStorage.setItem('heros.next', '#/' + hash); } catch {} } history.replaceState(null, '', '#/login'); }
+    return viewLogin();
+  }
   const [name, arg] = hash.split('/');
   if (store.mustChangePassword && name !== 'wachtwoord') { history.replaceState(null, '', '#/wachtwoord'); return viewPassword(true); }
   try {
     switch (name) {
       case 'login': case 'home': case '': return viewHome();
       case 'uitgeven': return viewIssue();
-      case 'projecten': return await viewProjects();
+      case 'projecten': return await viewProjects(arg);
       case 'project': return await viewProject(arg);
       case 'project-bewerk': return await viewProjectEdit(arg);
       case 'retour': return await viewReturn();
+      case 'waar': return viewWhere();
+      case 'labels': return await viewLabels(arg);
       case 'schade': return viewDamage();
       case 'voorraad': return await viewInventory();
       case 'item': return await viewItem(arg);
@@ -1531,7 +1937,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.7.0');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.8.0');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });
