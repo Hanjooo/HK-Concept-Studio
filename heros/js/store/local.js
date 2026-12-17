@@ -1,11 +1,11 @@
 // LOKALE DEMO-OPSLAG (IndexedDB in de browser van dit ene toestel).
 // Let op: deze gegevens worden NIET gedeeld met andere telefoons.
 // Voor gedeeld gebruik: zie supabase.js en README.md.
-import { normalizeSp } from '../sp.js?v=0.9.8';
-import { uid } from '../util.js?v=0.9.8';
+import { normalizeSp } from '../sp.js?v=1.0';
+import { uid } from '../util.js?v=1.0';
 
 const DB_NAME = 'heros-materiaal-demo';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const SESSION_KEY = 'heros.demo.session';
 
 const DEMO_USERS = [
@@ -49,6 +49,7 @@ export class LocalStore {
         if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('loose')) db.createObjectStore('loose', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('templates')) db.createObjectStore('templates', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('handovers')) db.createObjectStore('handovers', { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error || new Error('Lokale opslag niet beschikbaar (privévenster?).'));
@@ -177,6 +178,81 @@ export class LocalStore {
       const tx = this._newTx(item, 'uitgifte', { new_status: 'uitgegeven', project_id: projectId, note: 'Overgenomen van ' + (item.holder_name || 'onbekend') });
       return { tx, item: { ...item, holder_id: this.user.id, holder_name: this.user.name, project_id: projectId, status_since: tx.created_at, updated_at: tx.created_at } };
     });
+  }
+  // ---------- Doorgeven met akkoord (zelfde regels als migratie 006) ----------
+  async listHandovers() {
+    this._requireUser();
+    const list = (await this._all('handovers')).filter((h) => h.status === 'open').sort((a, b) => a.created_at.localeCompare(b.created_at));
+    return Promise.all(list.map(async (h) => ({ ...h, item: h.item_id ? await this._get('items', h.item_id) : null, loose: h.loose_id ? await this._get('loose', h.loose_id) : null })));
+  }
+  async offerHandover({ items = [], loose = [], to, note = '' }) {
+    this._requireUser();
+    const dest = await this._get('users', to);
+    if (!dest || !dest.active || dest.deleted) throw new AppError('VALIDATION', 'Kies een actieve collega.');
+    const admin = this.user.role === 'admin', now = new Date().toISOString(), recs = [];
+    const open = (await this._all('handovers')).filter((h) => h.status === 'open');
+    for (const id of items) {
+      const it = await this._get('items', id);
+      if (!it) throw new AppError('NOT_FOUND', 'Artikel niet gevonden.');
+      if (it.status !== 'uitgegeven' || !it.holder_id) throw new AppError('NOT_ISSUED', `${it.sp_original} staat niet als uitgegeven.`);
+      if (it.holder_id !== this.user.id && !admin) throw new AppError('FORBIDDEN', `${it.sp_original} staat niet op jouw naam.`);
+      if (it.holder_id === dest.id) throw new AppError('VALIDATION', `${it.sp_original} staat al op naam van ${dest.name}.`);
+      open.filter((h) => h.item_id === id).forEach((h) => recs.push({ ...h, status: 'ingetrokken', decided_at: now }));
+      recs.push({ id: uid(), item_id: id, loose_id: null, from_id: it.holder_id, from_name: it.holder_name || 'onbekend', to_id: dest.id, to_name: dest.name, created_by: this.user.id, created_by_name: this.user.name, note: note?.trim() || null, status: 'open', created_at: now });
+    }
+    for (const id of loose) {
+      const lo = await this._get('loose', id);
+      if (!lo) throw new AppError('NOT_FOUND', 'Krat of los item niet gevonden.');
+      if (lo.returned_at) throw new AppError('NOT_ISSUED', `${lo.description} is al retour.`);
+      if (lo.issued_by !== this.user.id && !admin) throw new AppError('FORBIDDEN', `${lo.description} staat niet op jouw naam.`);
+      if (lo.issued_by === dest.id) throw new AppError('VALIDATION', `${lo.description} staat al op naam van ${dest.name}.`);
+      open.filter((h) => h.loose_id === id).forEach((h) => recs.push({ ...h, status: 'ingetrokken', decided_at: now }));
+      recs.push({ id: uid(), item_id: null, loose_id: id, from_id: lo.issued_by, from_name: lo.issued_by_name, to_id: dest.id, to_name: dest.name, created_by: this.user.id, created_by_name: this.user.name, note: note?.trim() || null, status: 'open', created_at: now });
+    }
+    const n = items.length + loose.length;
+    if (!n) throw new AppError('VALIDATION', 'Kies minstens één artikel.');
+    const t = this.db.transaction('handovers', 'readwrite'); recs.forEach((r) => t.objectStore('handovers').put(r)); await txDone(t);
+    return n;
+  }
+  async acceptHandover(ids) {
+    this._requireUser();
+    let n = 0;
+    for (const id of ids) {
+      const h = await this._get('handovers', id);
+      if (!h || h.status !== 'open') continue;
+      if (h.to_id !== this.user.id) throw new AppError('FORBIDDEN', 'Dit verzoek is niet voor jou.');
+      const note = 'Doorgegeven door ' + h.from_name + (h.created_by !== h.from_id ? ` (via ${h.created_by_name})` : '');
+      const now = new Date().toISOString();
+      if (h.item_id) {
+        const it = await this._get('items', h.item_id);
+        if (!it || it.status !== 'uitgegeven' || it.holder_id !== h.from_id) { await this._put('handovers', { ...h, status: 'vervallen', decided_at: now }); continue; }
+        await this._mutate(it.id, (item) => {
+          const tx = this._newTx(item, 'uitgifte', { new_status: 'uitgegeven', project_id: item.project_id || null, note, location: item.location });
+          return { tx, item: { ...item, holder_id: this.user.id, holder_name: this.user.name, status_since: tx.created_at, updated_at: tx.created_at } };
+        });
+      } else {
+        const lo = await this._get('loose', h.loose_id);
+        if (!lo || lo.returned_at || lo.issued_by !== h.from_id) { await this._put('handovers', { ...h, status: 'vervallen', decided_at: now }); continue; }
+        await this._put('loose', { ...lo, issued_by: this.user.id, issued_by_name: this.user.name });
+      }
+      await this._put('handovers', { ...h, status: 'geaccepteerd', decided_at: now });
+      n++;
+    }
+    return n;
+  }
+  async closeHandover(ids, action) {
+    this._requireUser();
+    if (!['weigeren', 'intrekken'].includes(action)) throw new AppError('VALIDATION', 'Onbekende actie.');
+    let n = 0;
+    for (const id of ids) {
+      const h = await this._get('handovers', id);
+      if (!h || h.status !== 'open') continue;
+      if (action === 'weigeren' && h.to_id !== this.user.id) throw new AppError('FORBIDDEN', 'Alleen de ontvanger kan weigeren.');
+      if (action === 'intrekken' && ![h.from_id, h.created_by].includes(this.user.id) && this.user.role !== 'admin') throw new AppError('FORBIDDEN', 'Alleen de aanbieder of kantoor kan intrekken.');
+      await this._put('handovers', { ...h, status: action === 'weigeren' ? 'geweigerd' : 'ingetrokken', decided_at: new Date().toISOString() });
+      n++;
+    }
+    return n;
   }
   async reportDamage(itemId, { note, photoBlob, onProgress }) {
     this._requireUser();

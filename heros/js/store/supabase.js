@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.9.8';
-import { uid } from '../util.js?v=0.9.8';
-import { AppError } from './local.js?v=0.9.8';
+import { normalizeSp, cleanUsername } from '../sp.js?v=1.0';
+import { uid } from '../util.js?v=1.0';
+import { AppError } from './local.js?v=1.0';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {
@@ -158,6 +158,15 @@ export class SupabaseStore {
     const tx = await this._rpc('take_over_item', { p_item: itemId, p_location: this.location, p_project: projectId });
     return { tx, item: await this.getItem(itemId) };
   }
+  // ---------- Doorgeven met akkoord ----------
+  async listHandovers() {
+    const { data, error } = await this.sb.from('item_handovers').select('*, item:items(*), loose:loose_items(*)').eq('status', 'open').order('created_at');
+    if (error) throw toAppError(error);
+    return data;
+  }
+  async offerHandover({ items = [], loose = [], to, note = '' }) { return this._rpc('offer_handover', { p_items: items, p_loose: loose, p_to: to, p_note: note || null }); }
+  async acceptHandover(ids) { return this._rpc('accept_handover', { p_ids: ids }); }
+  async closeHandover(ids, action) { return this._rpc('close_handover', { p_ids: ids, p_action: action }); }
   async reportDamage(itemId, { note, photoBlob, onProgress }) {
     if (!photoBlob) throw new AppError('PHOTO_REQUIRED', 'Maak een foto van de schade.');
     const path = await this._uploadPhoto(photoBlob, onProgress);
