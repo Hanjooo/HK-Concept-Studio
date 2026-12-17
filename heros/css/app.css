@@ -546,3 +546,9 @@ h2.hello { font-size: 1.55rem; margin: 18px 0 16px; line-height: 1.2; }
 .soort-list .soort-group, .soort-list .soort-group + .soort-group { margin: 0; }
 .seg.inv-view button.sel { border-color: var(--red); background: var(--red-tint); color: var(--red); }
 @media (max-width: 520px) { .quick.quick-row .qt span { display: none; } .quick.quick-row a { padding: 12px; } }
+.cat-chips { padding-bottom: 6px; }
+.cat-chips button { min-height: 40px; padding: 6px 12px; }
+.code-toggle { display: block; margin: -4px 0 12px; font-size: .95rem; }
+@media (min-width: 960px) { .cat-chips { flex-wrap: wrap; } }
+.cat-chips button.on { background: var(--red); border-color: var(--red); color: #fff; }
+.inv-bar .chips.wrap button { font-size: .9rem; }

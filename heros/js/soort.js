@@ -116,3 +116,21 @@ export function itemMatchesLine(item, line) {
   if (lp.wl_m != null) { const len = lengthOf(item); if (len != null && Math.abs(len - lp.wl_m) > 1e-6) return false; }
   return true;
 }
+
+// ---------- Categorieën voor de voorraad (op naam + omschrijving; eerste treffer telt) ----------
+export const CATEGORIES = [
+  ['sluiting', 'Sluitingen', /sluiting|shackle/i],
+  ['band', 'Hijsbanden', /hijsband|polyweb|\bband\b/i],
+  ['strop', 'Rondstroppen', /strop/i],
+  ['ketting', 'Kettingen', /ketting|sprong/i],
+  ['kabel', 'Staalkabels', /staalkabel|staaldraad|kabel|grommer|grommet|wire rope/i],
+  ['haak', 'Haken, ogen en schalmen', /haak|schalm|hijsoog|oogbout|oogmoer|\boog\b|wartel|wirbel|hijslus|hijspunt|hijsplaat|klauw/i],
+  ['klem', 'Klemmen', /klem/i],
+  ['evenaar', 'Evenaars en balken', /evenaar|traverse|balk|juk|spreader/i],
+  ['valbev', 'Valbeveiliging', /gordel|harnas|valbeveilig|valstopper|vanglijn|lijn/i],
+];
+export function categoryOf(item) {
+  const t = `${item.soort || ''} ${item.description || ''}`;
+  return (CATEGORIES.find(([, , re]) => re.test(t)) || ['overig'])[0];
+}
+export const categoryName = (k) => (CATEGORIES.find((c) => c[0] === k) || [k, 'Overig'])[1];

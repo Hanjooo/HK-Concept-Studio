@@ -8,8 +8,8 @@
 //   Omschrijving     -> description
 //   Werklast (kg)    -> wll_kg
 //   overige kolommen -> extra { kolomnaam: waarde } (geen informatieverlies)
-import { normalizeSp } from './sp.js?v=0.9.1';
-import { soortFromDescription } from './soort.js?v=0.9.1';
+import { normalizeImportCode } from './sp.js?v=0.9.2';
+import { soortFromDescription } from './soort.js?v=0.9.2';
 
 const strip = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -105,10 +105,10 @@ export function mapRows(rows, existingNorms = new Set()) {
       }
     });
     if (!item.sp_original) { errors.push({ row: rowNo, sp: '', message: 'SP-nummer (Certificaat) ontbreekt.' }); continue; }
-    item.sp_norm = normalizeSp(item.sp_original);
+    item.sp_norm = normalizeImportCode(item.sp_original);
     item.soort = soortFromDescription(item.description, item.wll_kg);
     if (rowError) { errors.push({ row: rowNo, sp: item.sp_original, message: rowError }); continue; }
-    if (seen.has(item.sp_norm)) { errors.push({ row: rowNo, sp: item.sp_original, message: `Dubbel SP-nummer in bestand (ook op rij ${seen.get(item.sp_norm)}).` }); continue; }
+    if (seen.has(item.sp_norm)) { errors.push({ row: rowNo, sp: item.sp_original, message: `Dubbele code in bestand (ook op rij ${seen.get(item.sp_norm)}).` }); continue; }
     seen.set(item.sp_norm, rowNo);
     if (existingNorms.has(item.sp_norm)) { skipped.push({ row: rowNo, sp: item.sp_original, message: 'Bestaat al in de voorraad; niet overschreven.' }); continue; }
     items.push(item);

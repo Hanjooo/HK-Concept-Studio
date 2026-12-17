@@ -15,6 +15,21 @@ export function normalizeSp(input) {
   return s;
 }
 
+// Andere codes (niet-SP, bijv. "AB 719-720", "4128-01"): hoofdletters, zonder scheidingstekens, GEEN "SP" ervoor.
+export function normalizeCode(input) {
+  return input == null ? '' : String(input).toUpperCase().replace(/[\s.\-:,_/]/g, '');
+}
+// Is de originele code een SP-nummer? "S.P.02553", "SP 02553", of alleen cijfers zonder streepje ("02553").
+export function isSpOriginal(o) {
+  const s = String(o ?? '').trim();
+  return /^s\s*\.?\s*p\s*[.:]?\s*\d/i.test(s) || /^\d[\d\s.]*$/.test(s);
+}
+export const isSpNorm = (n) => /^SP\d+$/.test(String(n || ''));
+// Zoekkopie bij import: SP-nummers als "SP…", andere codes houden hun eigen code
+export function normalizeImportCode(original) {
+  return isSpOriginal(original) ? normalizeSp(original) : normalizeCode(original);
+}
+
 // Weergave in de app: altijd "SP" + cijfers (bijv. SP02553), zoals de
 // medewerkers het ook intypen. Het opgeslagen origineel uit de import
 // (bijv. "S.P.02553") blijft ongewijzigd bewaard en is zichtbaar bij het artikel.
@@ -22,7 +37,8 @@ export function formatSpProposal(digits) {
   return 'SP' + digits;
 }
 export function displaySp(item) {
-  return item?.sp_norm || normalizeSp(item?.sp_original) || '';
+  if (isSpNorm(item?.sp_norm)) return item.sp_norm;
+  return String(item?.sp_original || item?.sp_norm || '').trim();
 }
 // Alleen het cijferdeel (voor het invoerveld met vast "SP"-voorvoegsel)
 export function spDigits(input) {
@@ -102,10 +118,27 @@ function editDistance1(a, b) {
  */
 export function matchScanText(text, items) {
   const tokens = scanTokens(text);
-  const byDigits = new Map();
-  for (const it of items) { const d = spDigits(it.sp_norm || it.sp_original); if (d) byDigits.set(d, it); }
+  const byDigits = new Map(), byCode = new Map();
+  for (const it of items) {
+    if (isSpNorm(it.sp_norm)) { const d = spDigits(it.sp_norm); if (d) byDigits.set(d, it); }
+    else if (it.sp_norm) byCode.set(it.sp_norm, it);
+  }
   const exact = [];
   for (const t of tokens) { const it = byDigits.get(t.digits); if (it && !exact.includes(it)) exact.push(it); }
+  // Andere codes: 1 t/m 6 opeenvolgende woorden aan elkaar, moet exact een code uit de voorraad zijn
+  if (byCode.size) {
+    const words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean);
+    for (let i = 0; i < words.length; i++) {
+      let acc = '';
+      for (let j = i; j < Math.min(words.length, i + 6); j++) {
+        acc += normalizeCode(words[j]);
+        const raw = words.slice(i, j + 1).join(' ');
+        const ok = acc.length >= 3 && (/[A-Z]/.test(acc) || /-/.test(raw));
+        const it = ok ? byCode.get(acc) : null;
+        if (it && !exact.includes(it)) exact.push(it);
+      }
+    }
+  }
   if (exact.length === 1) return { status: 'match', item: exact[0], suggestions: [], tokens };
   if (exact.length > 1) return { status: 'multiple', suggestions: exact, tokens };
   // Bijna-treffers alleen voor reeksen van 4+ cijfers, om ruis te beperken

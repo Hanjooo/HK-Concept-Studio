@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.9.1';
-import { LocalStore } from './store/local.js?v=0.9.1';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.1';
-import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.1';
-import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.1';
+import { CONFIG } from './config.js?v=0.9.2';
+import { LocalStore } from './store/local.js?v=0.9.2';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.2';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.2';
+import { categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.2';
 
-export const APP_VERSION = '0.9.1';
+export const APP_VERSION = '0.9.2';
 const app = document.getElementById('app');
 let store;
 
@@ -234,7 +234,8 @@ function findStep(view, { stepText, onFound, compact = false }) {
           <label class="field"><span>SP-nummer</span>
             <div class="sp-input"><span class="prefix">SP</span><input id="spInput" class="input sp" name="sp" inputmode="numeric" pattern="[0-9]*" enterkeyhint="search" spellcheck="false" placeholder="02553" aria-label="Cijfers van het SP-nummer"></div>
           </label>
-          <p class="small muted" style="margin:-6px 0 12px">Nullen vooraan meetypen, bijv. 02553.</p>
+          <p class="small muted" id="spHelp" style="margin:-6px 0 12px">Nullen vooraan meetypen, bijv. 02553.</p>
+          <button type="button" class="linkbtn code-toggle" id="codeMode">Geen SP-nummer? Typ een andere code</button>
           <div id="typeResult"></div>
           <button class="btn outline-red big" type="submit">${I.search} Zoek</button>
         </form>
@@ -301,7 +302,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.9.1');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.9.2');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -342,7 +343,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.9.1');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.9.2');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -385,9 +386,37 @@ function findStep(view, { stepText, onFound, compact = false }) {
   window.addEventListener('hashchange', () => { scanId++; stopLive(); }, { once: true });
 
   // ---- Typen ----
-  spInput.oninput = (e) => { const c = spDigits(e.target.value); if (c !== e.target.value) e.target.value = c; };
+  let codeMode = false;
+  const prefixEl = $('.sp-input .prefix', view);
+  $('#codeMode', view).onclick = () => {
+    codeMode = !codeMode; spInput.value = ''; typeOut.innerHTML = '';
+    prefixEl.hidden = codeMode;
+    spInput.setAttribute('inputmode', codeMode ? 'text' : 'numeric');
+    if (codeMode) { spInput.removeAttribute('pattern'); spInput.setAttribute('autocapitalize', 'characters'); } else spInput.setAttribute('pattern', '[0-9]*');
+    spInput.placeholder = codeMode ? 'Bijv. AB 719-720' : '02553';
+    spInput.setAttribute('aria-label', codeMode ? 'Code van het artikel' : 'Cijfers van het SP-nummer');
+    $('label.field > span', $('#spf', view)).textContent = codeMode ? 'Andere code' : 'SP-nummer';
+    $('#spHelp', view).textContent = codeMode ? 'Letters en cijfers zoals op het label; spaties en streepjes mogen.' : 'Nullen vooraan meetypen, bijv. 02553.';
+    $('#codeMode', view).textContent = codeMode ? 'Toch een SP-nummer? Terug naar SP' : 'Geen SP-nummer? Typ een andere code';
+    const orEl = $('.or', view); if (orEl) orEl.textContent = codeMode ? 'of typ de code' : 'of typ de cijfers';
+    spInput.focus();
+  };
+  spInput.oninput = (e) => { if (codeMode) return; const c = spDigits(e.target.value); if (c !== e.target.value) e.target.value = c; };
+  const findCode = async () => {
+    const raw = spInput.value.trim(), norm = normalizeCode(raw);
+    if (!norm) { typeOut.innerHTML = notice('error', 'Typ de code van het artikel.'); return; }
+    const all = await getItems();
+    const exact = all.find((i) => i.sp_norm === norm) || (/^\d+$/.test(norm) ? all.find((i) => i.sp_norm === 'SP' + norm) : null);
+    if (exact) { stopLive(); return onFound(exact, { scanned: false }); }
+    // Geen exacte code: alleen suggesties tonen, nooit zelf kiezen
+    const sugg = all.filter((i) => !isSpNorm(i.sp_norm) && i.sp_norm.includes(norm)).slice(0, 6);
+    typeOut.innerHTML = notice('error', `Geen artikel met code ${raw}.`, ' Controleer de code. Er is niets geregistreerd.')
+      + (sugg.length ? `<p class="small muted" style="margin:0 0 6px">Bedoel je misschien:</p>${suggestionList(sugg)}` : '');
+    bindPicks(typeOut, sugg, { picked: true });
+  };
   $('#spf', view).onsubmit = async (ev) => {
     ev.preventDefault();
+    if (codeMode) { try { return await findCode(); } catch (e) { typeOut.innerHTML = notice('error', 'Zoeken mislukt.', ' ' + errMsg(e)); return; } }
     const digits = spDigits(spInput.value);
     if (!digits) { typeOut.innerHTML = notice('error', 'Typ de cijfers van het SP-nummer.'); return; }
     try {
@@ -1596,7 +1625,7 @@ function damageForm(view, item, meta) {
 }
 
 // ---------- Voorraad ----------
-let invState = { q: '', status: '', view: 'soort' };
+let invState = { q: '', status: '', view: 'soort', cat: '' };
 async function viewInventory() {
   const view = layout({ tab: 'voorraad', title: 'Voorraad', wide: true });
   const all = await store.listItems({});
@@ -1606,17 +1635,25 @@ async function viewInventory() {
   view.innerHTML = `
     <p class="sub" style="margin-bottom:12px">${esc(store.location)} · ${all.length} artikelen${anyTest ? ' · <span class="tag">PROEF</span> testselectie' : ''}</p>
     ${all.length === 0 ? notice('info', 'Nog geen artikelen.', isAdmin() ? ' Laad de proefdata via Profiel → Artikelen importeren.' : ' Vraag kantoor om de proefdata te laden.') : ''}
-    <div class="inv-search"><input id="q" class="input" type="search" placeholder="Zoek op SP-nummer, naam of omschrijving" value="${esc(invState.q)}">
+    <div class="inv-search"><input id="q" class="input" type="search" placeholder="Zoek op SP-nummer, code, naam of omschrijving" value="${esc(invState.q)}">
       <a class="btn ghost inv-scan" href="#/waar" aria-label="Scan een SP-nummer">${I.scanText}</a></div>
+    <div class="chips cat-chips" id="cats"></div>
     <div class="inv-bar">
       <div class="chips wrap">${[['', 'Alle'], ['beschikbaar', 'Beschikbaar'], ['uitgegeven', 'Uitgegeven'], ['quarantaine', 'Quarantaine']]
         .map(([v, l]) => `<button data-s="${v}" class="${invState.status === v ? 'on' : ''}">${l} (${counts[v]})</button>`).join('')}</div>
-      <div class="seg inv-view"><button type="button" data-v="soort" class="${invState.view === 'soort' ? 'sel' : ''}">Per soort</button><button type="button" data-v="sp" class="${invState.view === 'sp' ? 'sel' : ''}">Per SP</button></div>
+      <div class="seg inv-view"><button type="button" data-v="soort" class="${invState.view === 'soort' ? 'sel' : ''}">Per soort</button><button type="button" data-v="sp" class="${invState.view === 'sp' ? 'sel' : ''}">Per nummer</button></div>
     </div>
     <div id="results"></div>`;
   const kgExtra = (i) => (/\d\s*t$/.test(itemName(i)) ? '' : esc(fmtKg(i.wll_kg)));
+  const catCount = {}; all.forEach((i) => { const c = categoryOf(i); catCount[c] = (catCount[c] || 0) + 1; });
+  const cats = [...CATEGORIES.map((c) => c[0]), 'overig'].filter((k) => catCount[k]);
+  if (invState.cat && !catCount[invState.cat]) invState.cat = '';
+  $('#cats', view).innerHTML = cats.length > 1 ? [['', `Alle soorten`], ...cats.map((k) => [k, `${categoryName(k)} (${catCount[k]})`])]
+    .map(([k, l]) => `<button data-c="${k}" class="${invState.cat === k ? 'on' : ''}">${esc(l)}</button>`).join('') : '';
+  $$('[data-c]', view).forEach((b) => (b.onclick = () => { invState.cat = b.dataset.c; $$('[data-c]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
+  $('#cats [data-c].on', view)?.scrollIntoView({ block: 'nearest', inline: 'center' });
   const draw = async () => {
-    const items = await store.listItems(invState);
+    const items = (await store.listItems(invState)).filter((i) => !invState.cat || categoryOf(i) === invState.cat);
     const el = $('#results', view);
     if (!items.length) { el.innerHTML = '<div class="card empty">Geen artikelen gevonden.</div>'; return; }
     if (invState.view === 'sp' || invState.q.trim()) {
@@ -1922,7 +1959,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.1');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.2');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -1953,7 +1990,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.9.1');
+    const { mapRows } = await import('./importer.js?v=0.9.2');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2015,7 +2052,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.1');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.2');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });
