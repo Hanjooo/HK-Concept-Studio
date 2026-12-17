@@ -464,3 +464,85 @@ input[type=date].input { -webkit-appearance: none; appearance: none; min-width: 
 .chips button svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 2px; }
 .chips button { display: inline-flex; align-items: center; gap: 4px; }
 .wb-tag { display: inline-block; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700; font-size: .85rem; background: #EEF0F3; color: var(--ink-2); border-radius: 8px; padding: 3px 9px; margin: 0 0 6px; }
+
+/* ---------- 0.9: rustiger indeling, grotere knoppen ---------- */
+[hidden] { display: none !important; }
+h2.hello { font-size: 1.55rem; margin: 18px 0 16px; line-height: 1.2; }
+.hello-loc { color: var(--muted); font-weight: 600; font-size: 1rem; white-space: nowrap; }
+.home-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 22px; }
+.home-head .section { margin: 0 0 10px; }
+.home-head a { font-weight: 700; text-decoration: none; font-size: .95rem; }
+.action { min-height: 96px; padding: 18px; }
+.action .tx strong { font-size: 1.3rem; }
+.quick.quick-row { margin-top: 22px; gap: 10px; }
+.quick.quick-row a { min-height: 0; padding: 14px; flex-direction: row; align-items: center; gap: 12px; }
+.quick.quick-row .ic { margin: 0; width: 44px; height: 44px; flex: none; }
+.quick.quick-row strong { font-size: 1.02rem; display: block; }
+.quick.quick-row .qt { display: flex; flex-direction: column; min-width: 0; }
+.quick.quick-row .qt span { font-size: .82rem; margin-top: 1px; }
+.avatar-btn { width: 46px; height: 46px; border-radius: 50%; background: var(--red-tint); color: var(--red); font-weight: 800; display: grid; place-items: center; text-decoration: none; flex: none; font-size: 1rem; }
+.office { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.office a { background: var(--card); border-radius: 18px; padding: 12px 14px; text-decoration: none; color: inherit; display: flex; flex-direction: column; }
+.office b { font-size: 1.6rem; line-height: 1.1; }
+.office span { color: var(--muted); font-size: .85rem; }
+.office em { color: var(--red); font-style: normal; font-weight: 700; }
+#profOffice .home-head { margin-top: 0; }
+/* projectkaartje */
+.proj-card.pc { display: flex; align-items: center; gap: 14px; }
+.pc-date { width: 52px; height: 56px; border-radius: 12px; background: var(--red-tint); color: var(--red); display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; line-height: 1; text-align: center; }
+.pc-date b { font-size: 1.4rem; }
+.pc-date small { font-size: .75rem; font-weight: 700; text-transform: uppercase; margin-top: 3px; }
+.pc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pc-main .item-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-side { flex: none; }
+/* projectpagina */
+.proj-status { padding: 14px 16px; margin-bottom: 4px; }
+.pbar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.pbar { height: 10px; border-radius: 5px; background: #ECECEF; overflow: hidden; }
+.pbar span { display: block; height: 100%; background: var(--amber); border-radius: 5px; }
+.pbar.ok span { background: var(--green); }
+.proj-status .btn.big { margin-top: 14px; }
+.proj-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--card); border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; font-size: .95rem; }
+.proj-hint svg { width: 22px; height: 22px; color: var(--red); flex: none; }
+.proj-hint > span:first-of-type { flex: 1 1 200px; }
+.ph-links { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.ph-links .btn.small { width: auto; margin: 0; }
+/* scannen: één grote knop */
+.btn.scan-big { min-height: 92px; justify-content: flex-start; gap: 16px; padding: 14px 20px; text-align: left; }
+.btn.scan-big svg { width: 38px; height: 38px; color: #fff; flex: none; }
+.btn.scan-big b { display: block; font-size: 1.3rem; }
+.btn.scan-big small { display: block; font-weight: 500; opacity: .9; font-size: .92rem; }
+.scan-alt .btn { min-height: 52px; font-size: .95rem; }
+.sp-input .input.sp { font-size: 1.6rem; min-height: 64px; letter-spacing: .04em; font-weight: 700; }
+/* voorraad */
+.inv-search { display: flex; gap: 8px; margin-bottom: 12px; }
+.inv-search .input { flex: 1; min-width: 0; }
+.inv-scan { width: 56px !important; flex: none; padding: 0; margin: 0 !important; }
+.inv-scan svg { width: 26px; height: 26px; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; padding-bottom: 8px; }
+.chips.wrap button { min-height: 40px; padding: 6px 12px; }
+.inv-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 4px 12px; }
+.seg.inv-view { width: 220px; grid-template-columns: 1fr 1fr; margin-bottom: 12px; }
+.soort-list { display: grid; gap: 8px; }
+.soort-group { padding: 0; }
+.soort-group summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; min-height: 56px; }
+.soort-group summary::-webkit-details-marker { display: none; }
+.soort-group summary::after { content: '›'; color: var(--muted); font-size: 1.4rem; transition: transform .15s; }
+.soort-group[open] summary::after { transform: rotate(90deg); }
+.sg-name { flex: 1; font-weight: 700; font-size: 1.05rem; min-width: 0; }
+.sg-counts { display: flex; gap: 4px; }
+.sg { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 12px; font-size: .8rem; font-weight: 800; }
+.sg.b { background: var(--green-tint); color: var(--green); }
+.sg.u { background: #E6EEFB; color: #1F4FA3; }
+.sg.q { background: var(--amber-tint); color: var(--amber); }
+.sg-total { color: var(--muted); font-weight: 700; min-width: 22px; text-align: right; }
+.sg-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 14px; }
+.sp-chip.st-beschikbaar { box-shadow: inset 3px 0 0 var(--green); }
+.sp-chip.st-uitgegeven { box-shadow: inset 3px 0 0 #1F4FA3; }
+.sp-chip.st-quarantaine { box-shadow: inset 3px 0 0 var(--amber); }
+.sp-chip small { font-family: inherit; font-weight: 600; color: var(--muted); }
+.inv-legend .sg { min-width: 20px; height: 18px; font-size: .7rem; }
+@media (min-width: 960px) { .soort-list { grid-template-columns: 1fr 1fr; align-items: start; } }
+.soort-list .soort-group, .soort-list .soort-group + .soort-group { margin: 0; }
+.seg.inv-view button.sel { border-color: var(--red); background: var(--red-tint); color: var(--red); }
+@media (max-width: 520px) { .quick.quick-row .qt span { display: none; } .quick.quick-row a { padding: 12px; } }

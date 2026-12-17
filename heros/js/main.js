@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.8.3';
-import { LocalStore } from './store/local.js?v=0.8.3';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.8.3';
-import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.8.3';
-import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.8.3';
+import { CONFIG } from './config.js?v=0.9.0';
+import { LocalStore } from './store/local.js?v=0.9.0';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.0';
+import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.0';
+import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.0';
 
-export const APP_VERSION = '0.8.3';
+export const APP_VERSION = '0.9.0';
 const app = document.getElementById('app');
 let store;
 
@@ -40,7 +40,7 @@ const TYPE_ICON = { uitgifte: I.plus, retour: I.check, schademelding: I.alert, s
 const $ = (sel, root = app) => root.querySelector(sel);
 const $$ = (sel, root = app) => [...root.querySelectorAll(sel)];
 const isAdmin = () => store.user?.role === 'admin';
-const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const initials = (n) => n.replace(/\(.*?\)/g, '').split(/\s+/).filter((w) => /^[\p{L}\d]/u.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -67,7 +67,7 @@ function layout({ tab, title, back, body, wide = false }) {
       <header class="topbar">
         <img class="logo" src="assets/heros-logo.png" alt="Heros">
         <div class="titles"><div class="eyebrow">Materiaalbeheer</div><h1>Heros Kraanverhuur</h1></div>
-        <a class="iconbtn" href="#/profiel" aria-label="Profiel en account">${I.chevDown}</a>
+        <a class="avatar-btn" href="#/profiel" aria-label="Profiel en account" title="${esc(store.user?.name || 'Profiel')}">${esc(initials(store.user?.name || '?'))}</a>
       </header>
       <div class="frame">
         <nav class="tabbar" aria-label="Hoofdmenu"><div class="tabs">
@@ -110,9 +110,9 @@ function itemCard(it, { showHolder = true, full = false } = {}) {
 const itemName = (i) => i.soort || i.description || 'Geen omschrijving';
 
 // Lijstregel: naam van het artikel groot, SP-nummer (en extra info) eronder
-function itemLine(i, extra = '') {
+function itemLine(i, extra = '', { noTest = false } = {}) {
   return `<div class="main"><div class="item-name">${esc(itemName(i))}</div>
-    <div class="item-sub"><span class="sp">${esc(displaySp(i))}</span>${testTag(i)}${extra ? ` · ${extra}` : ''}</div></div>`;
+    <div class="item-sub"><span class="sp">${esc(displaySp(i))}</span>${noTest ? '' : testTag(i)}${extra ? ` · ${extra}` : ''}</div></div>`;
 }
 
 function errMsg(e) { console.error(e); return e?.message || 'Er ging iets mis.'; }
@@ -154,34 +154,32 @@ async function viewLogin(errorText = '') {
 
 // ---------- Startscherm ----------
 function viewHome() {
-  const first = store.user.name.replace(/\(.*\)/, '').trim();
+  const first = store.user.name.replace(/\(.*\)/, '').trim().split(/\s+/)[0] || store.user.name;
   layout({ tab: 'home', wide: true, body: `
-    <p class="label">Locatie</p>
-    <div class="card locpick" title="Eerste proef: alleen Moerdijk"><span class="dot"></span>${esc(store.location)}<span class="chev small muted">alleen deze proef</span></div>
-    <h2 class="hello">${greeting()}</h2>
-    <p class="sub">${esc(first)}, wat wil je doen?</p>
-    <div id="homeProjects"></div>
+    <h2 class="hello">${greeting()}, ${esc(first)} <span class="hello-loc">· ${esc(store.location)}</span></h2>
     <div class="home-actions">
     <a class="action primary" href="#/uitgeven">
       <span class="ic">${I.plus}</span>
-      <span class="tx"><strong>Materiaal uitgeven</strong><span>Registreer wat er meegaat</span><span class="hint">Scan of typ het nummer om te starten</span></span>
+      <span class="tx"><strong>Materiaal uitgeven</strong><span>Scan of typ het SP-nummer</span></span>
       <span class="go">${I.chev}</span>
     </a>
     <a class="action secondary" href="#/retour">
       <span class="ic">${I.check}</span>
-      <span class="tx"><strong style="color:var(--ink)">Retour melden</strong><span>Staat en foto vastleggen</span><span id="mineCount" class="mine-line"></span></span>
+      <span class="tx"><strong style="color:var(--ink)">Retour melden</strong><span>Terugbrengen met foto</span><span id="mineCount" class="mine-line"></span></span>
       <span class="chev">${I.chev}</span>
     </a>
     </div>
-    <div id="a2hs"></div>
-    <h3 class="section">Snel naar</h3>
-    <div class="quick">
-      <a href="#/waar"><span class="ic">${I.search}</span><strong>Waar is…?</strong><span>Zoek een SP-nummer</span></a>
-      <a href="#/projecten/kaart"><span class="ic">${I.pin}</span><strong>Kaart</strong><span>Waar gaat wat heen</span></a>
-      <a href="#/voorraad"><span class="ic">${I.box}</span><strong>Voorraad</strong><span>Bekijk beschikbaar</span></a>
-      <a href="#/schade"><span class="ic">${I.down}</span><strong>Meld schade</strong><span>Zet apart voor controle</span></a>
-    </div>` });
+    <div id="homeOffice"></div>
+    <div id="homeProjects"></div>
+    <div class="quick quick-row">
+      <a href="#/waar"><span class="ic">${I.search}</span><span class="qt"><strong>Vind item</strong><span>Waar is het nu?</span></span></a>
+      <a href="#/schade"><span class="ic">${I.alert}</span><span class="qt"><strong>Meld schade</strong><span>Apart zetten</span></span></a>
+      <a href="#/voorraad"><span class="ic">${I.box}</span><span class="qt"><strong>Voorraad</strong><span>Wat is er?</span></span></a>
+      <a href="#/projecten/kaart"><span class="ic">${I.pin}</span><span class="qt"><strong>Kaart</strong><span>Waar gaat wat heen</span></span></a>
+    </div>
+    <div id="a2hs" style="margin-top:18px"></div>` });
   a2hsBanner($('#a2hs'));
+  if (isAdmin()) officeStrip($('#homeOffice'));
   Promise.all([store.listProjects({ status: 'open' }), store.listItems({ status: 'uitgegeven' }), store.listLoose({ userId: store.user.id, open: true }).catch(() => []), store.pendingDamage().catch(() => [])]).then(([list, l, lo, pend]) => {
     const pm = Object.fromEntries(list.map((p) => [p.id, p]));
     const mineItems = l.filter((x) => x.holder_id === store.user.id);
@@ -191,11 +189,10 @@ function viewHome() {
     if (el && n) el.innerHTML = `${n} ${n === 1 ? 'artikel' : 'artikelen'} op jouw naam${late ? ` · <b class="late-text">${late} te laat</b>` : ''}`;
     if (el && pend.length) el.insertAdjacentHTML('beforeend', `<br><b class="late-text">${pend.length} schadefoto${pend.length === 1 ? '' : "'s"} nog maken</b>`);
     if (ic && n) ic.insertAdjacentHTML('beforeend', `<span class="ic-badge ${late ? 'late' : ''}" aria-hidden="true">${n}</span>`);
-    const mine = list.filter((p) => p.members.includes(store.user.id)).slice(0, 4);
+    const allMine = list.filter((p) => p.members.includes(store.user.id)), mine = allMine.slice(0, 3);
     const hp = $('#homeProjects'); if (!hp || !mine.length) return;
-    hp.innerHTML = `<div class="home-proj"><div class="label" style="margin:0 0 8px">Mijn projecten</div>${mine.map((p) => `
-      <a class="proj-card" href="#/project/${esc(p.id)}"><div class="item-name">${esc(p.name)}</div>
-      <div class="item-sub">${p.werkbon ? 'Werkbon ' + esc(p.werkbon) + ' · ' : ''}${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''} · ${p.lines.reduce((m, x) => m + x.qty, 0)} stuks op de paklijst</div></a>`).join('')}</div>`;
+    hp.innerHTML = `<div class="home-head"><h3 class="section">Mijn projecten</h3><a href="#/projecten">Alle projecten${allMine.length > 3 ? ` (${allMine.length})` : ''} ›</a></div>
+      <div class="home-proj">${mine.map((p) => projCard(p, { out: l.filter((x) => x.project_id === p.id).length })).join('')}</div>`;
   }).catch(() => {});
 }
 
@@ -214,12 +211,11 @@ function findStep(view, { stepText, onFound, compact = false }) {
     ${stepText ? `<p class="step">${esc(stepText)}</p>` : ''}
     <div class="find-grid">
       <div class="card scan-card">
-        <div class="scan-title">${I.camera} Scan het SP-nummer</div>
         <div class="scan-btns">
-          <button type="button" class="btn red" id="liveBtn">${I.scanText} Live scannen</button>
-          <div class="scan-row">
+          <button type="button" class="btn red scan-big" id="liveBtn">${I.scanText}<span><b>Scan met camera</b><small>Richt op het SP-nummer</small></span></button>
+          <div class="scan-row scan-alt">
             <label class="btn ghost" for="camInput">${I.camera} Foto maken</label>
-            <label class="btn ghost" for="fileInput">${I.upload} Foto uploaden</label>
+            <label class="btn ghost" for="fileInput">${I.upload} Foto kiezen</label>
           </div>
         </div>
         <input id="camInput" class="sr-only" type="file" accept="image/*" capture="environment">
@@ -233,14 +229,14 @@ function findStep(view, { stepText, onFound, compact = false }) {
         <div id="scanResult"></div>
       </div>
       <div>
-        <div class="or">of typ het nummer</div>
+        <div class="or">of typ de cijfers</div>
         <form id="spf" autocomplete="off">
           <label class="field"><span>SP-nummer</span>
             <div class="sp-input"><span class="prefix">SP</span><input id="spInput" class="input sp" name="sp" inputmode="numeric" pattern="[0-9]*" enterkeyhint="search" spellcheck="false" placeholder="02553" aria-label="Cijfers van het SP-nummer"></div>
           </label>
-          <p class="small muted" style="margin:-6px 0 12px">Typ alleen de cijfers, inclusief nullen vooraan.</p>
+          <p class="small muted" style="margin:-6px 0 12px">Nullen vooraan meetypen, bijv. 02553.</p>
           <div id="typeResult"></div>
-          <button class="btn outline-red big" type="submit">Zoek artikel</button>
+          <button class="btn outline-red big" type="submit">${I.search} Zoek</button>
         </form>
       </div>
     </div>`;
@@ -305,7 +301,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.8.3');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.9.0');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -346,7 +342,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.8.3');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.9.0');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -438,6 +434,13 @@ function viewIssue() {
     stepText: 'Stap 1 van 2 — Zoek het artikel op SP-nummer',
     onFound: (item, meta) => confirmIssue(view, item, meta),
   });
+  // Hint: gaat het mee voor een project? Dan is inpakken via het project handiger (telt mee op de paklijst).
+  store.listProjects({ status: 'open' }).then((list) => {
+    const mine = list.filter((p) => p.members.includes(store.user.id)).slice(0, 2);
+    if (!mine.length || !$('#spf', view)) return;
+    view.insertAdjacentHTML('afterbegin', `<div class="proj-hint">${I.clipboard}<span>Gaat het mee voor een klus? Pak het in via het project, dan telt het mee op de paklijst.</span>
+      <span class="ph-links">${mine.map((p) => `<a class="btn ghost small" href="#/project/${esc(p.id)}">${esc(p.name)} ›</a>`).join('')}</span></div>`);
+  }).catch(() => {});
 }
 // Overnemen van een collega: artikel staat op iemand anders' naam en gaat nu met jou mee
 function takeOverBlock(item) {
@@ -881,11 +884,7 @@ async function viewProjects(arg) {
     const list = await store.listProjects({ status });
     const mine = list.filter((p) => p.members.includes(store.user.id));
     const others = list.filter((p) => !p.members.includes(store.user.id));
-    const card = (p) => { const late = isLate(p) && outCount[p.id]; return `<a class="proj-card ${late ? 'is-late' : ''}" href="#/project/${esc(p.id)}">
-        <div class="item-name">${esc(p.name)} ${late ? lateTag() : ''}</div>
-        ${p.werkbon ? `<div class="item-sub">Werkbon ${esc(p.werkbon)}</div>` : ''}
-        <div class="item-sub">${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}${p.address ? ` · ${esc(p.address)}` : p.location_text ? ` · ${esc(p.location_text)}` : ''}</div>
-        <div class="item-sub">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'} · ${p.lines.reduce((n, l) => n + l.qty, 0)} op de paklijst${outCount[p.id] ? ` · ${outCount[p.id]} uitstaand` : ''}</div></a>`; };
+    const card = (p) => projCard(p, { names, out: outCount[p.id] || 0 });
     $('#plist', view).innerHTML = (status === 'open' && mine.length ? `<h3 class="section">Mijn projecten</h3><div class="proj-grid">${mine.map(card).join('')}</div>` : '')
       + (others.length || !mine.length ? `<h3 class="section">${status === 'open' && mine.length ? 'Andere projecten' : status === 'open' ? 'Open projecten' : 'Afgeronde projecten'}</h3>
         ${others.length ? `<div class="proj-grid">${others.map(card).join('')}</div>` : '<div class="card empty">Geen projecten.</div>'}` : '');
@@ -896,6 +895,32 @@ async function viewProjects(arg) {
     <div id="plist"></div>`;
   $$('[data-s]', view).forEach((b) => (b.onclick = () => { status = b.dataset.s; $$('[data-s]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
   draw();
+}
+
+// Projectkaartje (startpagina en projectenlijst): datumblok links, naam en werkbon, status rechts
+function projCard(p, { names = null, out = 0 } = {}) {
+  const d = p.starts_on ? new Date(p.starts_on + 'T12:00:00') : null;
+  const late = isLate(p) && out;
+  return `<a class="proj-card pc ${late ? 'is-late' : ''}" href="#/project/${esc(p.id)}">
+    <span class="pc-date">${d ? `<b>${d.getDate()}</b><small>${esc(d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', ''))}</small>` : '<small>geen<br>datum</small>'}</span>
+    <span class="pc-main"><span class="item-name">${esc(p.name)}</span>
+      <span class="item-sub">${[p.werkbon ? 'WB ' + esc(p.werkbon) : '', p.ends_on ? 't/m ' + esc(fmtDay(p.ends_on)) : '', esc(p.address || p.location_text || '')].filter(Boolean).join(' · ')}</span>
+      ${names ? `<span class="item-sub">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'}</span>` : ''}</span>
+    <span class="pc-side">${late ? lateTag() : out ? `<span class="count">${out} uit</span>` : `<span class="muted small">${p.lines.reduce((n, l) => n + l.qty, 0)} op lijst</span>`}</span></a>`;
+}
+// Kantoorstrook op de startpagina (alleen admin): bestaande gegevens, alleen tellen
+async function officeStrip(el) {
+  if (!el) return;
+  try {
+    const [out, loose, q, pm] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ open: true }).catch(() => []), store.listItems({ status: 'quarantaine' }), projectMap()]);
+    const late = [...out, ...loose].filter((x) => x.project_id && isLate(pm[x.project_id])).length;
+    const openP = Object.values(pm).filter((p) => p.status === 'open').length;
+    el.innerHTML = `<div class="home-head"><h3 class="section">Kantoor</h3></div><div class="office">
+      <a href="#/admin/uitstaand"><b>${out.length + loose.length}</b><span>uitstaand${late ? ` · <em>${late} te laat</em>` : ''}</span></a>
+      <a href="#/voorraad" data-q="quarantaine"><b>${q.length}</b><span>te controleren</span></a>
+      <a href="#/projecten"><b>${openP}</b><span>open projecten</span></a></div>`;
+    const qa = $('[data-q]', el); if (qa) qa.onclick = () => { invState.status = 'quarantaine'; invState.q = ''; };
+  } catch { el.innerHTML = ''; }
 }
 
 // "Wie gaat er mee?": zoeken, gekozen namen bovenaan, planning ingeklapt
@@ -1137,7 +1162,12 @@ async function viewProject(id) {
     ${late ? notice('error', 'Te laat terug.', ` De einddatum was ${fmtDay(p.ends_on || p.starts_on)}; er staan nog ${s.outstanding} stuks uit.`) : ''}
     ${allBack ? `<div class="card allback">${notice('ok', 'Alles is terug.', ' Wil je het project afronden?')}<button class="btn red" id="finish">${I.check} Project afronden</button></div>` : ''}
     ${p.notes ? `<div class="plan-note"><div class="label">Notitie van planning</div><p>${esc(p.notes)}</p></div>` : ''}
-    ${s.missing && open && s.outstanding ? notice('warn', `Nog ${s.missing} stuk${s.missing === 1 ? '' : 's'} van de paklijst niet meegenomen.`, '') : open && p.lines.length && !s.missing ? notice('ok', 'Paklijst compleet.', '') : ''}
+    ${(() => { const tot = s.lines.reduce((n, l) => n + l.qty, 0), got = s.lines.reduce((n, l) => n + Math.min(l.done, l.qty), 0), pct = tot ? Math.round(got / tot * 100) : 0;
+      return `<div class="card proj-status">
+        ${tot ? `<div class="pbar-top"><b>${got === tot ? '✓ Paklijst compleet' : `Ingepakt ${got} van ${tot}`}</b><span class="muted">${s.outstanding ? `${s.outstanding} uitstaand` : 'niets uitstaand'}</span></div>
+        <div class="pbar ${got === tot ? 'ok' : ''}"><span style="width:${pct}%"></span></div>` : `<div class="pbar-top"><b>Geen paklijst</b><span class="muted">${s.outstanding ? `${s.outstanding} uitstaand` : 'niets uitstaand'}</span></div>`}
+        ${s.outstanding ? `<button class="btn red big" id="ret">${I.check} Retour melden (${s.outstanding})</button>` : ''}
+      </div>`; })()}
     <h3 class="section">Paklijst</h3>
     <div class="pack">${s.lines.map((l) => `
       <div class="card pack-line">
@@ -1171,15 +1201,14 @@ async function viewProject(id) {
     <div class="notes">${notes.map((n) => `
       <div class="card note"><div class="main"><div class="small muted">${esc(n.user_name)} · ${esc(fmtDateTime(n.created_at))}</div><div class="note-text">${esc(n.text)}</div></div>
         ${canDel(n.user_id) ? `<button class="iconbtn" data-delnote="${esc(n.id)}" aria-label="Notitie weghalen">✕</button>` : ''}</div>`).join('')}</div>
-    <div class="note-add"><textarea class="input" id="noteText" maxlength="1000" placeholder="Bijv. 1 sluiting pen loopt stroef"></textarea>
-      <button class="btn ghost" id="addNote" disabled>Notitie plaatsen</button></div>`}
+    <button class="btn ghost" id="noteOpen" style="margin-top:8px">${I.plus} Notitie schrijven</button>
+    <div class="note-add" id="noteBox" hidden><textarea class="input" id="noteText" maxlength="1000" placeholder="Bijv. 1 sluiting pen loopt stroef"></textarea>
+      <button class="btn red" id="addNote" disabled>Notitie plaatsen</button></div>`}
     ${isAdmin() && dmgLoose.length ? `<h3 class="section">Retour met schade of twijfel</h3><div class="spots">${dmgLoose.map((x) => `
       <div class="card spot"><span class="thumb-lg" data-lphoto="${esc(x.damage_photo_path || x.return_photo_path)}"></span>
         <div class="main"><span class="place-tag">${x.return_condition === 'twijfel' ? 'Twijfel' : 'Kapot'}</span><div class="spot-note">${esc(x.description)}</div>
         <div class="small">${esc(x.damage_note || x.return_note || (x.return_group && !x.damage_photo_path ? 'Schadefoto nog niet gemaakt' : ''))}</div>
         <div class="small muted">${esc(x.returned_by_name || '')} · ${esc(fmtDateTime(x.returned_at))}</div></div></div>`).join('')}</div>` : ''}
-    <h3 class="section">Retour</h3>
-    ${s.outstanding ? `<button class="btn red big" id="ret">${I.check} Retour melden (${s.outstanding} uitstaand)</button>` : '<div class="card empty">Niets uitstaand voor dit project.</div>'}
     ${isAdmin() ? `<h3 class="section">Planning</h3><div class="scan-row">
       <a class="btn ghost" href="#/project-bewerk/${esc(p.id)}">Bewerken</a>
       <a class="btn ghost" href="#/project-bewerk/kopie-${esc(p.id)}">Kopiëren</a>
@@ -1204,6 +1233,7 @@ async function viewProject(id) {
     if (!confirm('Deze notitie weghalen?')) return;
     try { await store.deleteNote(b.dataset.delnote); viewProject(p.id); } catch (err) { toast(errMsg(err)); }
   }));
+  const no = $('#noteOpen', view); if (no) no.onclick = () => { $('#noteBox', view).hidden = false; no.hidden = true; $('#noteText', view).focus(); };
   const nt = $('#noteText', view), nb = $('#addNote', view);
   if (nt && nb) {
     nt.oninput = () => (nb.disabled = !nt.value.trim());
@@ -1420,11 +1450,11 @@ async function projectsMap(el, list, names, outCount) {
   } catch (e) { $('#pmap', el).innerHTML = `<div class="map-empty">${esc(errMsg(e))}</div>`; }
 }
 
-// ---------- Waar is…? ----------
+// ---------- Vind item (route #/waar) ----------
 function viewWhere() {
-  const view = layout({ tab: 'home', back: '#/home', title: 'Waar is…?' });
+  const view = layout({ tab: 'home', back: '#/home', title: 'Vind item' });
   findStep(view, {
-    stepText: 'Scan of typ het SP-nummer',
+    stepText: 'Scan of typ het SP-nummer. Je ziet waar het nu is.',
     onFound: async (item, meta) => {
       let p = null, spots = [];
       if (item.project_id) { p = await store.getProject(item.project_id).catch(() => null); spots = p ? await store.listSpots(p.id).catch(() => []) : []; }
@@ -1566,7 +1596,7 @@ function damageForm(view, item, meta) {
 }
 
 // ---------- Voorraad ----------
-let invState = { q: '', status: '' };
+let invState = { q: '', status: '', view: 'soort' };
 async function viewInventory() {
   const view = layout({ tab: 'voorraad', title: 'Voorraad', wide: true });
   const all = await store.listItems({});
@@ -1574,22 +1604,41 @@ async function viewInventory() {
   all.forEach((i) => counts[i.status]++);
   const anyTest = all.some((i) => i.is_test);
   view.innerHTML = `
-    <p class="sub" style="margin-bottom:12px">${esc(store.location)} · ${all.length} artikelen</p>
-    ${anyTest ? notice('warn', 'Tijdelijke proefdata', ' Dit is een kleine testselectie, niet de volledige voorraad.') : ''}
+    <p class="sub" style="margin-bottom:12px">${esc(store.location)} · ${all.length} artikelen${anyTest ? ' · <span class="tag">PROEF</span> testselectie' : ''}</p>
     ${all.length === 0 ? notice('info', 'Nog geen artikelen.', isAdmin() ? ' Laad de proefdata via Profiel → Artikelen importeren.' : ' Vraag kantoor om de proefdata te laden.') : ''}
-    <input id="q" class="input" type="search" placeholder="Zoek op SP-nummer of omschrijving" value="${esc(invState.q)}" style="margin-bottom:12px">
-    <div class="chips">${[['', 'Alle'], ['beschikbaar', 'Beschikbaar'], ['uitgegeven', 'Uitgegeven'], ['quarantaine', 'Quarantaine']]
-      .map(([v, l]) => `<button data-s="${v}" class="${invState.status === v ? 'on' : ''}">${l} (${counts[v]})</button>`).join('')}</div>
-    <div id="results" class="list"></div>`;
+    <div class="inv-search"><input id="q" class="input" type="search" placeholder="Zoek op SP-nummer, naam of omschrijving" value="${esc(invState.q)}">
+      <a class="btn ghost inv-scan" href="#/waar" aria-label="Scan een SP-nummer">${I.scanText}</a></div>
+    <div class="inv-bar">
+      <div class="chips wrap">${[['', 'Alle'], ['beschikbaar', 'Beschikbaar'], ['uitgegeven', 'Uitgegeven'], ['quarantaine', 'Quarantaine']]
+        .map(([v, l]) => `<button data-s="${v}" class="${invState.status === v ? 'on' : ''}">${l} (${counts[v]})</button>`).join('')}</div>
+      <div class="seg inv-view"><button type="button" data-v="soort" class="${invState.view === 'soort' ? 'sel' : ''}">Per soort</button><button type="button" data-v="sp" class="${invState.view === 'sp' ? 'sel' : ''}">Per SP</button></div>
+    </div>
+    <div id="results"></div>`;
+  const kgExtra = (i) => (/\d\s*t$/.test(itemName(i)) ? '' : esc(fmtKg(i.wll_kg)));
   const draw = async () => {
     const items = await store.listItems(invState);
-    $('#results', view).innerHTML = items.length
-      ? items.map((i) => `<a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))}`)}${statusBadge(i.status)}</a>`).join('')
-      : '<div class="empty">Geen artikelen gevonden.</div>';
+    const el = $('#results', view);
+    if (!items.length) { el.innerHTML = '<div class="card empty">Geen artikelen gevonden.</div>'; return; }
+    if (invState.view === 'sp' || invState.q.trim()) {
+      el.innerHTML = `<div class="list">${items.map((i) => `<a href="#/item/${esc(i.id)}">${itemLine(i, `${kgExtra(i)}${i.status === 'uitgegeven' && i.holder_name ? `${kgExtra(i) ? ' · ' : ''}${esc(i.holder_name)}` : ''}`, { noTest: true })}${statusBadge(i.status)}</a>`).join('')}</div>`;
+      return;
+    }
+    const groups = new Map();
+    items.forEach((i) => { const k = itemName(i); (groups.get(k) || groups.set(k, []).get(k)).push(i); });
+    const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
+    el.innerHTML = `<div class="soort-list">${keys.map((k) => { const g = groups.get(k), c = { beschikbaar: 0, uitgegeven: 0, quarantaine: 0 }; g.forEach((i) => c[i.status]++);
+      return `<details class="soort-group card">
+        <summary><span class="sg-name">${esc(k)}</span>
+          <span class="sg-counts">${c.beschikbaar ? `<span class="sg b" title="Beschikbaar">${c.beschikbaar}</span>` : ''}${c.uitgegeven ? `<span class="sg u" title="Uitgegeven">${c.uitgegeven}</span>` : ''}${c.quarantaine ? `<span class="sg q" title="Quarantaine">${c.quarantaine}</span>` : ''}</span>
+          <span class="sg-total">${g.length}</span></summary>
+        <div class="sg-items">${g.map((i) => `<a class="sp-chip st-${esc(i.status)}" href="#/item/${esc(i.id)}" title="${esc(STATUS_LABEL[i.status] || i.status)}${i.holder_name ? ' · ' + esc(i.holder_name) : ''}">${esc(displaySp(i))}${i.status === 'uitgegeven' && i.holder_name ? ` <small>${esc(i.holder_name.split(' ')[0])}</small>` : ''}</a>`).join('')}</div>
+      </details>`; }).join('')}</div>
+      <p class="small muted inv-legend"><span class="sg b">n</span> beschikbaar <span class="sg u">n</span> uitgegeven <span class="sg q">n</span> quarantaine · tik op een soort voor de SP-nummers</p>`;
   };
   let t;
   $('#q', view).oninput = (e) => { invState.q = e.target.value; clearTimeout(t); t = setTimeout(draw, 150); };
   $$('[data-s]', view).forEach((b) => (b.onclick = () => { invState.status = b.dataset.s; $$('[data-s]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
+  $$('[data-v]', view).forEach((b) => (b.onclick = () => { invState.view = b.dataset.v; $$('[data-v]', view).forEach((x) => x.classList.toggle('sel', x === b)); draw(); }));
   draw();
 }
 
@@ -1706,7 +1755,7 @@ function viewProfile() {
     <div class="card"><b>Omgeving</b><div class="muted small" style="margin-top:4px">${store.mode === 'local'
       ? 'Lokale demo: gegevens en foto\'s staan alleen in deze browser op dit toestel. Andere telefoons zien dit niet.'
       : 'Gedeelde database (Supabase): gegevens en foto\'s zijn zichtbaar voor alle bevoegde accounts.'}</div></div>
-    ${isAdmin() ? `
+    ${isAdmin() ? `<div id="profOffice"></div>
       <h3 class="section">Kantoor / admin</h3>
       <div class="list">
         <a href="#/admin/gebruikers"><div class="main"><b style="font-family:inherit">Gebruikers</b><div>Accounts en rollen beheren</div></div>${I.chev}</a>
@@ -1721,6 +1770,7 @@ function viewProfile() {
       ${store.mode === 'local' && isAdmin() ? '<button id="reset" class="btn ghost">Demo volledig wissen</button>' : ''}
     </div>
     <p class="small muted" style="text-align:center;margin-top:18px">Testversie ${esc(APP_VERSION)} · niet voor productiegebruik</p>`;
+  if (isAdmin()) officeStrip($('#profOffice', view));
   $('#logout', view).onclick = async () => { await store.logout(); location.hash = '#/login'; route(); };
   const r = $('#reset', view);
   if (r) r.onclick = async () => {
@@ -1865,7 +1915,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.8.3');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.0');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -1889,7 +1939,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.8.3');
+    const { mapRows } = await import('./importer.js?v=0.9.0');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -1951,7 +2001,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.8.3');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.0');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });
