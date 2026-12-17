@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.9.4';
-import { LocalStore } from './store/local.js?v=0.9.4';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.4';
-import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.4';
-import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.4';
+import { CONFIG } from './config.js?v=0.9.5';
+import { LocalStore } from './store/local.js?v=0.9.5';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.5';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.5';
+import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.5';
 
-export const APP_VERSION = '0.9.4';
+export const APP_VERSION = '0.9.5';
 const app = document.getElementById('app');
 let store;
 
@@ -302,7 +302,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.9.4');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.9.5');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -343,7 +343,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.9.4');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.9.5');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -1243,7 +1243,7 @@ async function viewProject(id) {
       <a class="btn ghost" href="#/project-bewerk/kopie-${esc(p.id)}">Kopiëren</a>
       <a class="btn ghost" href="#/labels/${esc(p.id)}">${I.qr} QR-labels</a>
       <button class="btn ghost" id="status">${open ? 'Project afronden' : 'Heropenen'}</button></div>` : ''}`;
-  if (p.lat != null && $('#pmini', view)) loadLeaflet().then((L) => { const el = $('#pmini', view); if (!el) return; const m = makeMap(L, el); L.marker([p.lat, p.lng], { icon: pinIcon(L, late) }).addTo(m); m.setView([p.lat, p.lng], 13); setTimeout(() => m.invalidateSize(), 50); }).catch(() => { const el = $('#pmini', view); if (el) el.remove(); });
+  if (p.lat != null && $('#pmini', view)) loadLeaflet().then((L) => { const el = $('#pmini', view); if (!el) return; const m = makeMap(L, el); L.marker([p.lat, p.lng], { icon: pinIcon(L, late) }).addTo(m); const b = addBase(L, m); b && (Math.abs(b[0] - p.lat) + Math.abs(b[1] - p.lng) > 0.002) ? m.fitBounds([b, [p.lat, p.lng]], { padding: [24, 24], maxZoom: 13 }) : m.setView([p.lat, p.lng], 13); setTimeout(() => m.invalidateSize(), 50); }).catch(() => { const el = $('#pmini', view); if (el) el.remove(); });
   const fin = $('#finish', view); if (fin) fin.onclick = async () => { try { await store.setProjectStatus(p.id, 'afgerond'); toast('Project afgerond'); viewProject(p.id); } catch (err) { toast(errMsg(err)); } };
   bindLoosePhotos(view);
   const lineById = (lid) => s.lines.find((l) => l.id === lid);
@@ -1430,6 +1430,14 @@ function loadLeaflet() {
     document.head.appendChild(sc);
   }));
 }
+const BASE = CONFIG.BASE || null;
+const baseIcon = (L) => L.divIcon({ className: '', html: '<span class="map-base">H</span>', iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -14] });
+function addBase(L, map) {
+  if (!BASE) return null;
+  L.marker([BASE.lat, BASE.lng], { icon: baseIcon(L), zIndexOffset: 1000 }).addTo(map)
+    .bindPopup(`<b>${esc(BASE.name)}</b><br>${esc(BASE.address)}<br><span style="color:#777">Vestiging</span>`);
+  return [BASE.lat, BASE.lng];
+}
 const pinIcon = (L, late) => L.divIcon({ className: '', html: `<span class="map-pin ${late ? 'late' : ''}"></span>`, iconSize: [26, 26], iconAnchor: [13, 26], popupAnchor: [0, -24] });
 function makeMap(L, el) {
   const map = L.map(el, { scrollWheelZoom: false });
@@ -1463,10 +1471,11 @@ async function projectsMap(el, list, names, outCount) {
   const without = list.filter((p) => p.lat == null || p.lng == null);
   el.innerHTML = `<div class="map-box" id="pmap"></div>
     ${without.length ? `<p class="small muted" style="margin:10px 2px">Zonder adres: ${without.map((p) => `<a href="#/project/${esc(p.id)}">${esc(p.name)}</a>`).join(', ')}</p>` : ''}`;
-  if (!withPos.length) { $('#pmap', el).innerHTML = '<div class="map-empty">Nog geen projecten met een adres. Vul bij "Bewerken" een adres in.</div>'; return; }
+  if (!withPos.length && !BASE) { $('#pmap', el).innerHTML = '<div class="map-empty">Nog geen projecten met een adres. Vul bij "Bewerken" een adres in.</div>'; return; }
   try {
     const L = await loadLeaflet();
     const map = makeMap(L, $('#pmap', el));
+    const base = addBase(L, map);
     const pts = withPos.map((p) => {
       const late = isLate(p) && outCount[p.id];
       L.marker([p.lat, p.lng], { icon: pinIcon(L, late) }).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${p.werkbon ? 'Werkbon ' + esc(p.werkbon) + '<br>' : ''}${esc(fmtDay(p.starts_on))}${p.ends_on ? ' – ' + esc(fmtDay(p.ends_on)) : ''}<br>
@@ -1474,7 +1483,9 @@ async function projectsMap(el, list, names, outCount) {
         <a href="#/project/${esc(p.id)}">Open project</a> · <a href="${esc(routeUrl(p))}" target="_blank" rel="noopener">Route</a>`);
       return [p.lat, p.lng];
     });
-    pts.length === 1 ? map.setView(pts[0], 12) : map.fitBounds(pts, { padding: [30, 30], maxZoom: 13 });
+    const all = base ? [base, ...pts] : pts;
+    all.length === 1 ? map.setView(all[0], 11) : map.fitBounds(all, { padding: [30, 30], maxZoom: 13 });
+    if (!withPos.length) el.insertAdjacentHTML('beforeend', '<p class="small muted" style="margin:10px 2px">Nog geen open klussen met een adres. Vul bij een project een adres in om het hier te zien.</p>');
     setTimeout(() => map.invalidateSize(), 50);
   } catch (e) { $('#pmap', el).innerHTML = `<div class="map-empty">${esc(errMsg(e))}</div>`; }
 }
@@ -2014,7 +2025,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.4');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.5');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -2045,7 +2056,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.9.4');
+    const { mapRows } = await import('./importer.js?v=0.9.5');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2107,7 +2118,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.4');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.5');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

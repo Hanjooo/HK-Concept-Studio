@@ -594,3 +594,4 @@ h2.hello { font-size: 1.55rem; margin: 18px 0 16px; line-height: 1.2; }
 .sc-items > .sc-chips + .linkbtn, .sc-items > .sc-sub + .linkbtn { margin-top: 8px; }
 .inv-tools .seg.inv-view button { white-space: nowrap; font-size: .85rem; padding: 0 8px; }
 @media (max-width: 520px) { .inv-tools .seg.inv-view { width: 100%; } }
+.map-base { display: grid; place-items: center; width: 30px; height: 30px; background: #fff; color: var(--red); border: 3px solid var(--red); border-radius: 8px; font-weight: 900; font-size: 15px; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
