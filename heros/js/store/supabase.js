@@ -2,9 +2,9 @@
 // Wordt alleen gebruikt als js/config.js een SUPABASE_URL en SUPABASE_ANON_KEY bevat.
 // Alle regels (niet dubbel uitgeven, foto verplicht, quarantaine) worden ook
 // server-side afgedwongen in supabase/schema.sql.
-import { normalizeSp, cleanUsername } from '../sp.js?v=0.6.2';
-import { uid } from '../util.js?v=0.6.2';
-import { AppError } from './local.js?v=0.6.2';
+import { normalizeSp, cleanUsername } from '../sp.js?v=0.7.0';
+import { uid } from '../util.js?v=0.7.0';
+import { AppError } from './local.js?v=0.7.0';
 
 const ERR_CODES = ['AUTH', 'NOT_FOUND', 'NOT_AVAILABLE', 'QUARANTINE', 'NOT_ISSUED', 'PHOTO_REQUIRED', 'PHOTO_MISSING', 'VALIDATION', 'FORBIDDEN', 'DUPLICATE'];
 const FRIENDLY = {
@@ -229,6 +229,27 @@ export class SupabaseStore {
     if (error) throw new AppError('FORBIDDEN', 'Foto kan niet worden geopend.');
     return data.signedUrl;
   }
+
+  async linkLoose(looseId, itemId) { return this._rpc('admin_link_loose', { p_loose: looseId, p_item: itemId }); }
+
+  // ---------- Waar staat het? / notities ----------
+  async listSpots(projectId) {
+    const { data, error } = await this.sb.from('project_spots').select('*').eq('project_id', projectId).order('created_at', { ascending: false });
+    if (error) throw toAppError(error);
+    return data;
+  }
+  async addSpot({ projectId, place, note, photoBlob, onProgress }) {
+    const path = photoBlob ? await this._uploadPhoto(photoBlob, onProgress, 'project') : null;
+    return this._rpc('add_spot', { p_project: projectId, p_place: place, p_note: note || null, p_photo_path: path });
+  }
+  async deleteSpot(id) { return this._rpc('delete_spot', { p_id: id }); }
+  async listNotes(projectId) {
+    const { data, error } = await this.sb.from('project_notes').select('*').eq('project_id', projectId).order('created_at', { ascending: true });
+    if (error) throw toAppError(error);
+    return data;
+  }
+  async addNote(projectId, text) { return this._rpc('add_project_note', { p_project: projectId, p_text: text }); }
+  async deleteNote(id) { return this._rpc('delete_project_note', { p_id: id }); }
 
   // ---------- Medewerkers (aanmaken/wachtwoord via Edge Function "gebruikers") ----------
   async deleteUser(id) { return this._rpc('admin_delete_user', { p_user: id }); }

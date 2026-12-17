@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.6.2';
-import { LocalStore } from './store/local.js?v=0.6.2';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.6.2';
-import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.6.2';
-import { soortFromDescription } from './soort.js?v=0.6.2';
+import { CONFIG } from './config.js?v=0.7.0';
+import { LocalStore } from './store/local.js?v=0.7.0';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.7.0';
+import { normalizeSp, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.7.0';
+import { soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.7.0';
 
-export const APP_VERSION = '0.6.2';
+export const APP_VERSION = '0.7.0';
 const app = document.getElementById('app');
 let store;
 
@@ -295,7 +295,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.6.2');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.7.0');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -336,7 +336,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.6.2');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.7.0');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -649,28 +649,38 @@ async function bindLoosePhotos(root) {
 }
 
 // ---------- Projecten ----------
-// Planning/kantoor (admin) maakt een project met paklijst: soort × aantal en kratten.
-// De machinist kiest zelf welke artikelen: hij scant SP-nummers per regel (3/4),
-// legt kratten vast met omschrijving + foto, en kan "iets extra" met foto meenemen.
+// Planning/kantoor (admin) maakt een project met paklijst: naam × aantal, WLL (t), werklengte (m), en kratten.
+// De machinist kiest zelf welke artikelen: SP scannen of alleen een foto (SP kan kantoor later koppelen).
+// Daarnaast: "Waar staat het?" (plek + foto) en notities.
 const fmtDay = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : 'geen datum');
+const PLACES = { hal: 'Hal', terrein: 'Terrein', bouwplaats: 'Bouwplaats' };
+const numIn = (v) => (v == null || v === '' ? '' : String(v).replace('.', ','));
+
+function lineTitle(l) {
+  if (l.kind !== 'soort') return l.description || '';
+  const p = lineParts(l);
+  return `${p.naam}${p.wll_t != null ? ' ' + fmtT(p.wll_t) : ''}${p.wl_m != null ? ' · ' + fmtM(p.wl_m) : ''}`;
+}
 
 // Verdeelt de uitgegeven artikelen en losse spullen van een project over de paklijstregels
 function projectState(p, items, loose) {
   const free = [...items].sort((a, b) => (a.status_since || '').localeCompare(b.status_since || ''));
+  const openLoose = loose.filter((x) => !x.returned_at);
+  const qtyOf = (list) => list.reduce((n, x) => n + (x.qty || 1), 0);
   const lines = p.lines.map((l) => {
+    const mine = openLoose.filter((x) => x.line_id === l.id);
     if (l.kind === 'soort') {
-      const got = [];
-      for (let i = 0; i < free.length && got.length < l.qty; i++) {
-        if ((free[i].soort || '') === (l.soort || '')) { got.push(free[i]); free.splice(i, 1); i--; }
+      const fotos = mine, room = Math.max(0, l.qty - qtyOf(fotos)), got = [];
+      for (let i = 0; i < free.length && got.length < room; i++) {
+        if (itemMatchesLine(free[i], l)) { got.push(free[i]); free.splice(i, 1); i--; }
       }
-      return { ...l, got, done: got.length };
+      return { ...l, got, fotos, done: got.length + qtyOf(fotos) };
     }
-    const got = loose.filter((x) => x.line_id === l.id && !x.returned_at);
-    return { ...l, got, done: got.reduce((n, x) => n + (x.qty || 1), 0) };
+    return { ...l, got: mine, fotos: [], done: qtyOf(mine) };
   });
-  const extraLoose = loose.filter((x) => !x.returned_at && !p.lines.some((l) => l.id === x.line_id));
+  const extraLoose = openLoose.filter((x) => !p.lines.some((l) => l.id === x.line_id));
   const missing = lines.reduce((n, l) => n + Math.max(0, l.qty - l.done), 0);
-  return { lines, extraItems: free, extraLoose, missing, outstanding: items.length + loose.filter((x) => !x.returned_at).length };
+  return { lines, extraItems: free, extraLoose, missing, outstanding: items.length + openLoose.length };
 }
 
 async function viewProjects() {
@@ -697,93 +707,193 @@ async function viewProjects() {
   draw();
 }
 
+// "Wie gaat er mee?": zoeken, gekozen namen bovenaan, planning ingeklapt
+function membersPicker(root, users, selected) {
+  const st = { q: '', planOpen: false };
+  const active = users.filter((u) => u.active && !u.deleted).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  root.innerHTML = `<div class="sel-chips" id="mchips"></div>
+    <input class="input msearch" id="msearch" type="search" placeholder="Zoek collega…" autocomplete="off">
+    <div id="mlist"></div>`;
+  const row = (u) => `<label class="row"><input type="checkbox" data-m="${esc(u.id)}" ${selected.has(u.id) ? 'checked' : ''}><div class="main"><div class="item-name">${esc(u.name)}</div></div></label>`;
+  const draw = () => {
+    $('#mchips', root).innerHTML = active.filter((u) => selected.has(u.id)).map((u) => `<button type="button" class="sel-chip" data-x="${esc(u.id)}" aria-label="${esc(u.name)} weghalen">${esc(u.name)} <span aria-hidden="true">✕</span></button>`).join('')
+      || '<span class="small muted">Nog niemand gekozen.</span>';
+    const q = st.q.trim().toLowerCase();
+    const hit = (u) => !q || u.name.toLowerCase().includes(q);
+    const emp = active.filter((u) => u.role !== 'admin' && hit(u)), plan = active.filter((u) => u.role === 'admin' && hit(u));
+    $('#mlist', root).innerHTML = `
+      <div class="label mgroup">Medewerkers</div>
+      <div class="list checklist">${emp.map(row).join('') || `<div class="row"><div class="main small muted">${q ? 'Geen medewerker gevonden.' : 'Nog geen medewerkers.'}</div></div>`}</div>
+      ${plan.length ? `<details class="plan-group" ${st.planOpen || q ? 'open' : ''}><summary>Kantoor / planning (${plan.length})</summary>
+        <div class="list checklist">${plan.map(row).join('')}</div></details>` : ''}`;
+    $$('[data-m]', root).forEach((c) => (c.onchange = () => { c.checked ? selected.add(c.dataset.m) : selected.delete(c.dataset.m); draw(); }));
+    const d = $('details', root); if (d) d.ontoggle = () => { if (!st.q) st.planOpen = d.open; };
+    $$('[data-x]', root).forEach((b) => (b.onclick = () => { selected.delete(b.dataset.x); draw(); }));
+  };
+  $('#msearch', root).oninput = (e) => { st.q = e.target.value; draw(); };
+  draw();
+}
+
 async function viewProjectEdit(id) {
   const isNew = id === 'nieuw';
   const view = layout({ tab: 'projecten', back: isNew ? '#/projecten' : `#/project/${id}`, title: isNew ? 'Nieuw project' : 'Project bewerken' });
   if (!isAdmin()) { view.innerHTML = notice('error', 'Alleen planning/kantoor kan projecten maken.'); return; }
   const [p, users, items] = await Promise.all([isNew ? null : store.getProject(id), store.listUsers(), store.listItems({})]);
-  const soorten = [...new Set(items.map((i) => i.soort).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
-  const avail = {}; items.forEach((i) => { if (i.soort && i.status === 'beschikbaar') avail[i.soort] = (avail[i.soort] || 0) + 1; });
+  const namen = [...new Set([...NAMEN.filter((n) => n !== 'Sluiting'), 'Sluiting', ...items.map((i) => parseSoort(i.soort).naam).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'nl'));
+  const available = items.filter((i) => i.status === 'beschikbaar');
   const st = { name: p?.name || '', location_text: p?.location_text || '', starts_on: p?.starts_on || new Date().toISOString().slice(0, 10), notes: p?.notes || '',
-    members: new Set(p?.members || []), lines: (p?.lines || []).map((l) => ({ ...l })) };
-  if (isNew && !st.lines.length) st.lines.push({ kind: 'soort', soort: '', qty: 1 });
-  let err = '';
-  const render = () => {
-    view.innerHTML = `
-      <form id="pf" class="card">
-        <label class="field"><span>Projectnaam</span><input class="input" name="name" required maxlength="80" value="${esc(st.name)}" placeholder="Bijv. Hijswerk haven Moerdijk"></label>
-        <label class="field"><span>Klant / locatie</span><input class="input" name="location_text" maxlength="120" value="${esc(st.location_text)}"></label>
-        <label class="field"><span>Datum</span><input class="input" type="date" name="starts_on" value="${esc(st.starts_on)}"></label>
-        <label class="field"><span>Opmerking (optioneel)</span><textarea class="input" name="notes" maxlength="500">${esc(st.notes)}</textarea></label>
-      </form>
-      <h3 class="section">Wie gaat er mee?</h3>
-      <div class="list checklist">${users.filter((u) => u.active).map((u) => `<label class="row"><input type="checkbox" data-m="${esc(u.id)}" ${st.members.has(u.id) ? 'checked' : ''}><div class="main"><div class="item-name">${esc(u.name)}</div><div class="item-sub">${u.role === 'admin' ? 'Kantoor / planning' : 'Medewerker'}</div></div></label>`).join('')}</div>
-      <h3 class="section">Paklijst</h3>
-      <datalist id="soorten">${soorten.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
-      <div class="lines">${st.lines.map((l, k) => `
-        <div class="line-row card">
-          <input class="input qty" type="number" min="1" max="99" inputmode="numeric" data-q="${k}" value="${esc(l.qty)}" aria-label="Aantal">
-          <span class="times">×</span>
-          ${l.kind === 'soort'
-            ? `<input class="input" list="soorten" data-s="${k}" value="${esc(l.soort || '')}" placeholder="Kies soort, bijv. MBH-sluiting 9,5 t">`
-            : `<input class="input" data-d="${k}" value="${esc(l.description || '')}" placeholder="Bijv. grijze krat">`}
-          <button type="button" class="iconbtn" data-del="${k}" aria-label="Regel verwijderen">✕</button>
-          <div class="line-meta small muted">${l.kind === 'krat' ? 'Krat / losse spullen (foto bij meenemen)' : l.soort && avail[l.soort] != null ? `${avail[l.soort]} beschikbaar` : l.soort ? 'Let op: geen beschikbare artikelen van deze soort' : 'SP-artikelen, machinist kiest welke'}</div>
-        </div>`).join('')}
-      </div>
-      <div class="scan-row" style="margin-top:10px">
-        <button type="button" class="btn ghost" id="addS">${I.plus} Soort</button>
-        <button type="button" class="btn ghost" id="addK">${I.plus} Krat</button>
-      </div>
-      ${err}
-      <button id="save" class="btn red big" style="margin-top:18px">${isNew ? 'Project aanmaken' : 'Opslaan'}</button>`;
-    const f = $('#pf', view);
-    f.oninput = () => { const d = new FormData(f); st.name = d.get('name'); st.location_text = d.get('location_text'); st.starts_on = d.get('starts_on'); st.notes = d.get('notes'); };
-    $$('[data-m]', view).forEach((c) => (c.onchange = () => (c.checked ? st.members.add(c.dataset.m) : st.members.delete(c.dataset.m))));
-    $$('[data-q]', view).forEach((i) => (i.oninput = () => (st.lines[+i.dataset.q].qty = i.value)));
-    $$('[data-s]', view).forEach((i) => { i.oninput = () => (st.lines[+i.dataset.s].soort = i.value); i.onchange = render; });
-    $$('[data-d]', view).forEach((i) => (i.oninput = () => (st.lines[+i.dataset.d].description = i.value)));
-    $$('[data-del]', view).forEach((b) => (b.onclick = () => { st.lines.splice(+b.dataset.del, 1); render(); }));
-    $('#addS', view).onclick = () => { st.lines.push({ kind: 'soort', soort: '', qty: 1 }); render(); };
-    $('#addK', view).onclick = () => { st.lines.push({ kind: 'krat', description: 'Grijze krat', qty: 1 }); render(); };
-    $('#save', view).onclick = async () => {
-      const lines = st.lines.filter((l) => (l.kind === 'soort' ? l.soort?.trim() : l.description?.trim())).map((l) => ({ id: l.id, kind: l.kind, soort: l.soort || null, description: l.description || null, qty: Math.max(1, parseInt(l.qty, 10) || 1) }));
-      if (!st.name.trim()) { err = notice('error', 'Geef het project een naam.'); return render(); }
-      try {
-        const pid = await store.saveProject({ id: isNew ? null : id, name: st.name, location_text: st.location_text, starts_on: st.starts_on, notes: st.notes, members: [...st.members], lines });
-        toast(isNew ? 'Project aangemaakt' : 'Project opgeslagen');
-        location.hash = `#/project/${pid}`;
-      } catch (e) { err = notice('error', 'Opslaan mislukt.', ' ' + errMsg(e)); render(); }
-    };
+    members: new Set(p?.members || []),
+    lines: (p?.lines || []).map((l) => { const lp = lineParts(l); return { id: l.id, kind: l.kind, naam: lp.naam, wll: numIn(lp.wll_t), wl: numIn(lp.wl_m), qty: l.qty, description: l.description || '' }; }) };
+  if (isNew && !st.lines.length) st.lines.push({ kind: 'soort', naam: '', wll: '', wl: '', qty: 1 });
+  let err = '', dragFrom = null;
+  view.innerHTML = `
+    <form id="pf" class="card">
+      <label class="field"><span>Projectnaam</span><input class="input" name="name" required maxlength="80" value="${esc(st.name)}" placeholder="Bijv. Hijswerk haven Moerdijk"></label>
+      <label class="field"><span>Klant / locatie</span><input class="input" name="location_text" maxlength="120" value="${esc(st.location_text)}"></label>
+      <label class="field"><span>Datum</span><input class="input" type="date" name="starts_on" value="${esc(st.starts_on)}"></label>
+      <label class="field"><span>Notitie voor de machinist (optioneel)</span><textarea class="input" name="notes" maxlength="500" placeholder="Bijv. nieuwe banden meenemen, oude zijn rafelig">${esc(st.notes)}</textarea></label>
+    </form>
+    <h3 class="section">Wie gaat er mee?</h3>
+    <div id="members"></div>
+    <h3 class="section">Paklijst</h3>
+    <datalist id="namen">${namen.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
+    <div id="lines"></div>
+    <div class="scan-row" style="margin-top:10px">
+      <button type="button" class="btn ghost" id="addS">${I.plus} Artikel</button>
+      <button type="button" class="btn ghost" id="addK">${I.plus} Krat</button>
+    </div>
+    <div id="err"></div>
+    <button id="save" class="btn red big" style="margin-top:18px">${isNew ? 'Project aanmaken' : 'Opslaan'}</button>`;
+  const f = $('#pf', view);
+  f.oninput = () => { const d = new FormData(f); st.name = d.get('name'); st.location_text = d.get('location_text'); st.starts_on = d.get('starts_on'); st.notes = d.get('notes'); };
+  membersPicker($('#members', view), users, st.members);
+
+  const metaFor = (l, k) => {
+    if (l.kind !== 'soort') return '<span class="muted">Krat / losse spullen (foto bij meenemen)</span>';
+    const out = [];
+    const w = parseWll(l.wll);
+    if (w.bad) out.push('<span class="warn-text">WLL in tonnen, bijv. 9,5</span>');
+    else if (w.fromKg != null) out.push(`<span class="muted">${esc(w.fromKg.toLocaleString('nl-NL'))} kg = ${esc(fmtT(w.t))}</span>`);
+    else if (w.suggestKg != null) out.push(`<span class="warn-text">Bedoel je ${esc(w.suggestKg.toLocaleString('nl-NL'))} kg = ${esc(fmtT(w.suggestKg / 1000))}?</span> <button type="button" class="linkbtn" data-conv="${k}">Omrekenen</button>`);
+    if (Number.isNaN(parseMeters(l.wl))) out.push('<span class="warn-text">Werklengte in meters, bijv. 6</span>');
+    if (l.naam && !w.bad) {
+      const probe = { naam: l.naam, wll_t: w.t, wl_m: Number.isNaN(parseMeters(l.wl)) ? null : parseMeters(l.wl) };
+      const n = available.filter((i) => itemMatchesLine(i, probe)).length;
+      out.push(n ? `<span class="muted">${n} beschikbaar in de voorraad</span>` : '<span class="muted">Geen beschikbare met SP-nummer in de voorraad; meenemen met alleen een foto kan altijd.</span>');
+    } else if (!l.naam) out.push('<span class="muted">Machinist kiest welke (SP scannen of alleen foto)</span>');
+    return out.join(' · ');
   };
-  render();
+  const drawLines = () => {
+    const n = st.lines.length;
+    $('#lines', view).innerHTML = `<div class="lines">${st.lines.map((l, k) => `
+      <div class="line-row card ${l.kind === 'krat' ? 'is-krat' : ''}" data-row="${k}">
+        <span class="grip" draggable="true" data-grip="${k}" title="Sleep om de volgorde te veranderen" aria-hidden="true">⋮⋮</span>
+        <div class="line-fields">
+          ${l.kind === 'soort' ? `
+            <label class="lf lf-name"><span>Naam</span><input class="input" list="namen" data-n="${k}" value="${esc(l.naam)}" placeholder="Bijv. MBH-sluiting" autocomplete="off"></label>
+            <label class="lf lf-qty"><span>Aantal</span><input class="input" type="number" min="1" max="99" inputmode="numeric" data-q="${k}" value="${esc(l.qty)}"></label>
+            <label class="lf lf-wll"><span>WLL</span><span class="unit"><input class="input" inputmode="decimal" data-w="${k}" value="${esc(l.wll)}" placeholder="9,5"><i>t</i></span></label>
+            <label class="lf lf-wl"><span>WL</span><span class="unit"><input class="input" inputmode="decimal" data-l="${k}" value="${esc(l.wl)}" placeholder="opt." title="Werklengte in meters (optioneel)"><i>m</i></span></label>`
+          : `
+            <label class="lf lf-name"><span>Krat</span><input class="input" data-d="${k}" value="${esc(l.description)}" placeholder="Bijv. grijze krat"></label>
+            <label class="lf lf-qty"><span>Aantal</span><input class="input" type="number" min="1" max="99" inputmode="numeric" data-q="${k}" value="${esc(l.qty)}"></label>`}
+        </div>
+        <div class="line-side">
+          <button type="button" class="iconbtn move" data-up="${k}" ${k === 0 ? 'disabled' : ''} aria-label="Omhoog">▲</button>
+          <button type="button" class="iconbtn move" data-down="${k}" ${k === n - 1 ? 'disabled' : ''} aria-label="Omlaag">▼</button>
+          <button type="button" class="iconbtn" data-del="${k}" aria-label="Regel verwijderen">✕</button>
+        </div>
+        <div class="line-meta small" id="meta${k}">${metaFor(l, k)}</div>
+      </div>`).join('') || '<div class="card empty">Nog geen regels.</div>'}</div>`;
+    const L = (el, attr) => st.lines[+el.dataset[attr]];
+    const meta = (k) => { const m = $('#meta' + k, view); if (m) { m.innerHTML = metaFor(st.lines[k], k); bindConv(); } };
+    const bindConv = () => $$('[data-conv]', view).forEach((b) => (b.onclick = () => { const l = st.lines[+b.dataset.conv]; l.wll = numIn(parseWll(l.wll).suggestKg / 1000); drawLines(); }));
+    bindConv();
+    $$('[data-q]', view).forEach((i) => (i.oninput = () => (L(i, 'q').qty = i.value)));
+    $$('[data-d]', view).forEach((i) => (i.oninput = () => (L(i, 'd').description = i.value)));
+    $$('[data-n]', view).forEach((i) => {
+      i.oninput = () => (L(i, 'n').naam = i.value);
+      i.onchange = () => {
+        const l = L(i, 'n'), nn = normalizeNaam(i.value);
+        l.naam = nn.naam;
+        if (nn.wll_t != null && !l.wll) l.wll = numIn(nn.wll_t);
+        if (nn.wl_m != null && !l.wl) l.wl = numIn(nn.wl_m);
+        drawLines();
+      };
+    });
+    $$('[data-w]', view).forEach((i) => { i.oninput = () => { L(i, 'w').wll = i.value; meta(+i.dataset.w); }; i.onchange = () => {
+      const l = L(i, 'w'), w = parseWll(l.wll);
+      if (w.fromKg != null) { l.wll = numIn(w.t); i.value = l.wll; meta(+i.dataset.w); const m = $('#meta' + i.dataset.w, view); if (m) m.insertAdjacentHTML('afterbegin', `<span class="ok-text">${esc(w.fromKg.toLocaleString('nl-NL'))} kg omgerekend naar ${esc(fmtT(w.t))}</span> · `); }
+    }; });
+    $$('[data-l]', view).forEach((i) => (i.oninput = () => { L(i, 'l').wl = i.value; meta(+i.dataset.l); }));
+    $$('[data-del]', view).forEach((b) => (b.onclick = () => { st.lines.splice(+b.dataset.del, 1); drawLines(); }));
+    const move = (from, to) => { if (to < 0 || to >= st.lines.length || from === to) return; const [x] = st.lines.splice(from, 1); st.lines.splice(to, 0, x); drawLines(); };
+    $$('[data-up]', view).forEach((b) => (b.onclick = () => move(+b.dataset.up, +b.dataset.up - 1)));
+    $$('[data-down]', view).forEach((b) => (b.onclick = () => move(+b.dataset.down, +b.dataset.down + 1)));
+    $$('[data-grip]', view).forEach((g) => (g.ondragstart = (e) => { dragFrom = +g.dataset.grip; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(dragFrom)); e.dataTransfer.setDragImage(g.closest('.line-row'), 20, 20); } catch {} g.closest('.line-row').classList.add('dragging'); }));
+    $$('[data-row]', view).forEach((r) => {
+      r.ondragover = (e) => { if (dragFrom == null) return; e.preventDefault(); $$('.line-row', view).forEach((x) => x.classList.toggle('drop-target', x === r)); };
+      r.ondragleave = () => r.classList.remove('drop-target');
+      r.ondrop = (e) => { e.preventDefault(); const from = dragFrom; dragFrom = null; move(from, +r.dataset.row); };
+      r.ondragend = () => { dragFrom = null; $$('.line-row', view).forEach((x) => x.classList.remove('dragging', 'drop-target')); };
+    });
+  };
+  drawLines();
+  $('#addS', view).onclick = () => { st.lines.push({ kind: 'soort', naam: '', wll: '', wl: '', qty: 1 }); drawLines(); $(`[data-n="${st.lines.length - 1}"]`, view)?.focus(); };
+  $('#addK', view).onclick = () => { st.lines.push({ kind: 'krat', description: 'Grijze krat', qty: 1 }); drawLines(); };
+  $('#save', view).onclick = async () => {
+    const showErr = (m) => { $('#err', view).innerHTML = notice('error', m); $('#err', view).scrollIntoView({ block: 'center' }); };
+    if (!String(st.name || '').trim()) return showErr('Geef het project een naam.');
+    const lines = [];
+    for (const l of st.lines) {
+      const qty = Math.max(1, parseInt(l.qty, 10) || 1);
+      if (l.kind === 'krat') { if (l.description?.trim()) lines.push({ id: l.id, kind: 'krat', description: l.description.trim(), qty }); continue; }
+      const naam = normalizeNaam(l.naam).naam;
+      if (!naam) continue;
+      const w = parseWll(l.wll), wl = parseMeters(l.wl);
+      if (w.bad) return showErr(`WLL bij "${naam}" is geen getal. Vul tonnen in, bijv. 9,5.`);
+      if (Number.isNaN(wl)) return showErr(`Werklengte bij "${naam}" is geen getal. Vul meters in, bijv. 6.`);
+      lines.push({ id: l.id, kind: 'soort', naam, wll_t: w.t, wl_m: wl, soort: lineSoort(naam, w.t), qty });
+    }
+    $('#save', view).disabled = true;
+    try {
+      const pid = await store.saveProject({ id: isNew ? null : id, name: st.name, location_text: st.location_text, starts_on: st.starts_on, notes: st.notes, members: [...st.members], lines });
+      toast(isNew ? 'Project aangemaakt' : 'Project opgeslagen');
+      location.hash = `#/project/${pid}`;
+    } catch (e) { $('#save', view).disabled = false; showErr('Opslaan mislukt. ' + errMsg(e)); }
+  };
 }
 
 async function viewProject(id) {
   const view = layout({ tab: 'projecten', back: '#/projecten' });
   const p = await store.getProject(id);
   if (!p) { view.innerHTML = notice('error', 'Project niet gevonden.'); return; }
-  const [items, loose, names] = await Promise.all([store.listProjectItems(id), store.listLoose({ projectId: id }), store.userNames().catch(() => ({}))]);
+  const [items, loose, names, spots, notes] = await Promise.all([store.listProjectItems(id), store.listLoose({ projectId: id }), store.userNames().catch(() => ({})),
+    store.listSpots(id).catch(() => null), store.listNotes(id).catch(() => null)]);
   const s = projectState(p, items, loose);
   const open = p.status === 'open';
+  const canDel = (by) => by === store.user.id || isAdmin();
   const chip = (i) => `<a class="sp-chip" href="#/item/${esc(i.id)}">${esc(displaySp(i))}</a>`;
   const lphoto = (x) => `<span class="thumb-sm" data-lphoto="${esc(x.photo_path)}" title="${esc(x.description)}"></span>`;
+  const fotoChip = (x) => `<span class="foto-chip"><span class="thumb-sm" data-lphoto="${esc(x.photo_path)}"></span><span>alleen foto${x.qty > 1 ? ' × ' + x.qty : ''}</span>${isAdmin() ? `<button class="linkbtn" data-link="${esc(x.id)}">SP koppelen</button>` : ''}</span>`;
+  const setupMissing = spots === null || notes === null;
   view.innerHTML = `
     <div class="proj-head">
       <div class="small muted">${esc(fmtDay(p.starts_on))}${p.location_text ? ` · ${esc(p.location_text)}` : ''}${open ? '' : ' · <b>afgerond</b>'}</div>
       <h2 class="page" style="margin:2px 0 4px">${esc(p.name)}</h2>
-      <div class="small muted">${I.user ? '' : ''}${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'}</div>
-      ${p.notes ? `<p class="small" style="margin:8px 0 0">${esc(p.notes)}</p>` : ''}
+      <div class="small muted">${p.members.map((m) => esc(names[m] || '?')).join(', ') || 'Nog niemand ingepland'}</div>
     </div>
+    ${p.notes ? `<div class="plan-note"><div class="label">Notitie van planning</div><p>${esc(p.notes)}</p></div>` : ''}
     ${s.missing && open && s.outstanding ? notice('warn', `Nog ${s.missing} stuk${s.missing === 1 ? '' : 's'} van de paklijst niet meegenomen.`, '') : open && p.lines.length && !s.missing ? notice('ok', 'Paklijst compleet.', '') : ''}
     <h3 class="section">Paklijst</h3>
     <div class="pack">${s.lines.map((l) => `
       <div class="card pack-line">
-        <div class="pack-top"><span class="item-name">${l.qty}× ${esc(l.kind === 'soort' ? l.soort : l.description)}</span>
+        <div class="pack-top"><span class="item-name">${l.qty}× ${esc(lineTitle(l))}</span>
           <span class="count ${l.done >= l.qty ? 'ok' : ''}">${l.done >= l.qty ? '✓ ' : ''}${l.done} / ${l.qty}</span></div>
-        <div class="pack-got">${l.kind === 'soort' ? l.got.map(chip).join('') : l.got.map(lphoto).join('')}</div>
+        ${l.got.length || l.fotos.length ? `<div class="pack-got">${l.kind === 'soort' ? l.got.map(chip).join('') + l.fotos.map(fotoChip).join('') : l.got.map(lphoto).join('')}</div>` : ''}
         ${open && l.done < l.qty ? (l.kind === 'soort'
-          ? `<button class="btn outline-red small" data-scan="${esc(l.id)}">${I.scanText} Scan ${esc(l.soort)}</button>`
+          ? `<div class="pack-btns"><button class="btn outline-red small" data-scan="${esc(l.id)}">${I.scanText} Scan SP</button>
+             <button class="btn ghost small" data-foto="${esc(l.id)}">${I.camera} Alleen foto</button></div>`
           : `<button class="btn outline-red small" data-krat="${esc(l.id)}">${I.camera} Foto + meenemen</button>`) : ''}
       </div>`).join('') || '<div class="card empty">Geen paklijst. Je kunt wel artikelen of extra spullen meenemen.</div>'}
     </div>
@@ -793,16 +903,54 @@ async function viewProject(id) {
     ${open ? `<div class="scan-row" style="margin-top:14px">
       <button class="btn ghost" id="addSp">${I.scanText} Ander artikel scannen</button>
       <button class="btn ghost" id="addExtra">${I.camera} Iets extra (foto)</button></div>` : ''}
+    ${setupMissing ? (isAdmin() ? notice('warn', 'Database nog niet bijgewerkt.', ' Voer migratie_003_paklijst.sql uit in Supabase om plekken en notities te gebruiken.') : '') : `
+    <h3 class="section">Waar staat het?</h3>
+    <div class="spots">${spots.map((x) => `
+      <div class="card spot">
+        ${x.photo_path ? `<span class="thumb-lg" data-lphoto="${esc(x.photo_path)}"></span>` : `<span class="thumb-lg nophoto">${I.box}</span>`}
+        <div class="main"><span class="place-tag">${esc(PLACES[x.place] || x.place)}</span>
+          ${x.note ? `<div class="spot-note">${esc(x.note)}</div>` : ''}
+          <div class="small muted">${esc(x.created_by_name)} · ${esc(fmtDateTime(x.created_at))}</div></div>
+        ${canDel(x.created_by) ? `<button class="iconbtn" data-delspot="${esc(x.id)}" aria-label="Plek weghalen">✕</button>` : ''}
+      </div>`).join('') || '<div class="card empty small">Nog niet vastgelegd waar de spullen staan.</div>'}</div>
+    ${open ? `<button class="btn ghost" id="addSpot" style="margin-top:10px">${I.camera} Plek vastleggen</button>` : ''}
+    <h3 class="section">Notities</h3>
+    <div class="notes">${notes.map((n) => `
+      <div class="card note"><div class="main"><div class="small muted">${esc(n.user_name)} · ${esc(fmtDateTime(n.created_at))}</div><div class="note-text">${esc(n.text)}</div></div>
+        ${canDel(n.user_id) ? `<button class="iconbtn" data-delnote="${esc(n.id)}" aria-label="Notitie weghalen">✕</button>` : ''}</div>`).join('')}</div>
+    <div class="note-add"><textarea class="input" id="noteText" maxlength="1000" placeholder="Bijv. 1 sluiting pen loopt stroef"></textarea>
+      <button class="btn ghost" id="addNote" disabled>Notitie plaatsen</button></div>`}
     <h3 class="section">Retour</h3>
     ${s.outstanding ? `<button class="btn red big" id="ret">${I.check} Retour melden (${s.outstanding} uitstaand)</button>` : '<div class="card empty">Niets uitstaand voor dit project.</div>'}
     ${isAdmin() ? `<h3 class="section">Planning</h3><div class="scan-row">
       <a class="btn ghost" href="#/project-bewerk/${esc(p.id)}">Bewerken</a>
       <button class="btn ghost" id="status">${open ? 'Project afronden' : 'Heropenen'}</button></div>` : ''}`;
   bindLoosePhotos(view);
-  $$('[data-scan]', view).forEach((b) => (b.onclick = () => projectScan(view, p, p.lines.find((l) => l.id === b.dataset.scan))));
-  $$('[data-krat]', view).forEach((b) => (b.onclick = () => looseForm(view, p, p.lines.find((l) => l.id === b.dataset.krat))));
+  const lineById = (lid) => s.lines.find((l) => l.id === lid);
+  $$('[data-scan]', view).forEach((b) => (b.onclick = () => projectScan(view, p, lineById(b.dataset.scan))));
+  $$('[data-foto]', view).forEach((b) => (b.onclick = () => { const l = lineById(b.dataset.foto); looseForm(view, p, l, { kind: 'foto', remaining: l.qty - l.done }); }));
+  $$('[data-krat]', view).forEach((b) => (b.onclick = () => looseForm(view, p, lineById(b.dataset.krat), { kind: 'krat' })));
+  $$('[data-link]', view).forEach((b) => (b.onclick = () => { const x = loose.find((y) => y.id === b.dataset.link); linkForm(view, p, x, p.lines.find((l) => l.id === x.line_id)); }));
   const a = $('#addSp', view); if (a) a.onclick = () => projectScan(view, p, null);
-  const e = $('#addExtra', view); if (e) e.onclick = () => looseForm(view, p, null);
+  const e = $('#addExtra', view); if (e) e.onclick = () => looseForm(view, p, null, { kind: 'extra' });
+  const sp = $('#addSpot', view); if (sp) sp.onclick = () => spotForm(view, p);
+  $$('[data-delspot]', view).forEach((b) => (b.onclick = async () => {
+    if (!confirm('Deze plek weghalen?')) return;
+    try { await store.deleteSpot(b.dataset.delspot); viewProject(p.id); } catch (err) { toast(errMsg(err)); }
+  }));
+  $$('[data-delnote]', view).forEach((b) => (b.onclick = async () => {
+    if (!confirm('Deze notitie weghalen?')) return;
+    try { await store.deleteNote(b.dataset.delnote); viewProject(p.id); } catch (err) { toast(errMsg(err)); }
+  }));
+  const nt = $('#noteText', view), nb = $('#addNote', view);
+  if (nt && nb) {
+    nt.oninput = () => (nb.disabled = !nt.value.trim());
+    nb.onclick = async () => {
+      nb.disabled = true;
+      try { await store.addNote(p.id, nt.value); toast('Notitie geplaatst'); viewProject(p.id); }
+      catch (err) { toast(errMsg(err)); nb.disabled = false; }
+    };
+  }
   const r = $('#ret', view);
   if (r) r.onclick = () => {
     view.innerHTML = `<h3 class="section" style="margin-top:4px">Uitstaand voor ${esc(p.name)}</h3><div id="picker"></div>`;
@@ -819,19 +967,21 @@ async function viewProject(id) {
 // SP-artikel scannen voor een project (regel = verwachte soort, of null = vrij)
 function projectScan(view, p, line) {
   view.innerHTML = `<h3 class="section" style="margin-top:4px">${esc(p.name)}</h3>
-    <p class="step">${line ? `Scan een <b>${esc(line.soort)}</b>.` : 'Scan het artikel dat mee gaat.'}</p><div id="f"></div>
+    <p class="step">${line ? `Scan een <b>${esc(lineTitle(line))}</b>.` : 'Scan het artikel dat mee gaat.'}</p><div id="f"></div>
+    ${line ? `<button class="btn ghost" id="foto">${I.camera} SP niet leesbaar? Alleen foto</button>` : ''}
     <button class="btn ghost" id="back">Terug naar project</button>`;
   $('#back', view).onclick = () => viewProject(p.id);
+  const fb = $('#foto', view); if (fb) fb.onclick = () => looseForm(view, p, line, { kind: 'foto', remaining: 1 });
   findStep($('#f', view), { onFound: (item, meta) => projectConfirm(view, p, line, item, meta) });
 }
 
 function projectConfirm(view, p, line, item, meta) {
-  const wrongSoort = line && (item.soort || '') !== (line.soort || '');
+  const wrongSoort = line && !itemMatchesLine(item, line);
   const blocked = item.status !== 'beschikbaar';
   view.innerHTML = `${scanNote(meta)}${itemCard(item)}
     ${item.status === 'uitgegeven' ? notice('error', 'Al uitgegeven.', ` Staat op naam van ${item.holder_name || 'onbekend'}. Eerst retour melden.`) : ''}
     ${item.status === 'quarantaine' ? notice('error', 'In quarantaine — niet uitleenbaar.', '') : ''}
-    ${!blocked && wrongSoort ? notice('warn', `Dit is een ${itemName(item)}.`, ` De regel vraagt ${line.soort}. Je kunt het toch meenemen; het komt dan bij "Extra meegenomen".`) : ''}
+    ${!blocked && wrongSoort ? notice('warn', `Dit is een ${itemName(item)}.`, ` De regel vraagt ${lineTitle(line)}. Je kunt het toch meenemen; het komt dan bij "Extra meegenomen".`) : ''}
     <div id="err"></div>
     <button id="ok" class="btn red big" ${blocked ? 'disabled' : ''}>${I.check} ${wrongSoort ? 'Toch meenemen' : 'Meenemen voor dit project'}</button>
     <button id="other" class="btn ghost">Ander nummer</button>
@@ -845,19 +995,21 @@ function projectConfirm(view, p, line, item, meta) {
   };
 }
 
-// Krat of iets extra: omschrijving + aantal + verplichte foto
-function looseForm(view, p, line) {
-  const st = { description: line?.description || '', qty: 1, photoBlob: null, photoUrl: null, busy: false, progress: '', error: '' };
-  const kind = line ? 'krat' : 'extra';
+// Meenemen met een foto: krat, iets extra, of een paklijstartikel zonder (leesbaar) SP-nummer
+function looseForm(view, p, line, { kind, remaining = 1 }) {
+  const st = { description: kind === 'foto' ? lineTitle(line) : line?.description || '', qty: Math.max(1, remaining), photoBlob: null, photoUrl: null, busy: false, progress: '', error: '' };
+  const step = kind === 'foto' ? `Maak een foto van de <b>${esc(lineTitle(line))}</b>. Geen SP-nummer nodig: de foto is genoeg. Kantoor kan het SP-nummer later koppelen.`
+    : kind === 'krat' ? 'Maak een foto van de krat (liefst open, zodat je ziet wat erin zit).'
+    : 'Iets zonder SP-nummer meenemen: foto, omschrijving en aantal.';
   const render = () => {
     const ready = st.photoBlob && st.description.trim() && !st.busy;
     view.innerHTML = `<h3 class="section" style="margin-top:4px">${esc(p.name)}</h3>
-      <p class="step">${line ? 'Maak een foto van de krat (liefst open, zodat je ziet wat erin zit).' : 'Iets zonder SP-nummer meenemen: foto, omschrijving en aantal.'}</p>
+      <p class="step">${step}</p>
       ${st.photoUrl ? `<img class="photo-preview" src="${st.photoUrl}" alt="Foto"><label class="btn ghost" for="lp" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
         : `<label class="photo-btn" for="lp">${I.camera}Maak foto<span class="small muted" style="font-weight:400">Verplicht</span></label>`}
       <input id="lp" class="sr-only" type="file" accept="image/*" capture="environment">
-      <label class="field" style="margin-top:14px"><span>Omschrijving</span><input class="input" id="ld" maxlength="120" value="${esc(st.description)}" placeholder="${line ? 'Bijv. grijze krat' : 'Bijv. 4 spanbanden geel'}"></label>
-      ${line ? '' : `<label class="field"><span>Aantal</span><input class="input" id="lq" type="number" min="1" max="999" inputmode="numeric" value="${esc(st.qty)}"></label>`}
+      ${kind === 'foto' ? '' : `<label class="field" style="margin-top:14px"><span>Omschrijving</span><input class="input" id="ld" maxlength="120" value="${esc(st.description)}" placeholder="${kind === 'krat' ? 'Bijv. grijze krat' : 'Bijv. 4 spanbanden geel'}"></label>`}
+      ${kind === 'krat' ? '' : `<label class="field" style="margin-top:${kind === 'foto' ? 14 : 0}px"><span>Aantal op deze foto</span><input class="input" id="lq" type="number" min="1" max="999" inputmode="numeric" value="${esc(st.qty)}"></label>`}
       ${st.error}
       ${st.busy ? `<div class="notice info"><span class="spinner"></span><div><strong>${esc(st.progress || 'Opslaan…')}</strong></div></div>` : ''}
       <button id="ok" class="btn red big" ${ready ? '' : 'disabled'}>${I.check} Meenemen</button>
@@ -868,15 +1020,77 @@ function looseForm(view, p, line) {
       catch (e) { st.error = notice('error', 'Foto kon niet worden verwerkt.', ' ' + errMsg(e)); }
       render();
     };
-    $('#ld', view).oninput = (e) => { st.description = e.target.value; $('#ok', view).disabled = !(st.photoBlob && st.description.trim()); };
+    const d = $('#ld', view); if (d) d.oninput = (e) => { st.description = e.target.value; $('#ok', view).disabled = !(st.photoBlob && st.description.trim()); };
     const q = $('#lq', view); if (q) q.oninput = (e) => (st.qty = e.target.value);
     $('#back', view).onclick = () => viewProject(p.id);
     $('#ok', view).onclick = async () => {
       st.busy = true; st.error = ''; render();
       try {
-        await store.registerLoose({ projectId: p.id, lineId: line?.id || null, kind, description: st.description, qty: parseInt(st.qty, 10) || 1, photoBlob: st.photoBlob, onProgress: (m) => { st.progress = m; render(); } });
+        await store.registerLoose({ projectId: p.id, lineId: line?.id || null, kind, description: st.description, qty: kind === 'krat' ? 1 : parseInt(st.qty, 10) || 1, photoBlob: st.photoBlob, onProgress: (m) => { st.progress = m; render(); } });
         toast('Meegenomen'); viewProject(p.id);
       } catch (e) { st.busy = false; st.error = notice('error', 'Niet geregistreerd.', ' ' + errMsg(e)); render(); }
+    };
+  };
+  render();
+}
+
+// Kantoor koppelt achteraf een SP-nummer aan iets dat met alleen een foto is meegenomen
+function linkForm(view, p, x, line) {
+  view.innerHTML = `<h3 class="section" style="margin-top:4px">SP koppelen</h3>
+    <p class="step">${esc(x.issued_by_name)} nam dit mee met alleen een foto${line ? ` (${esc(lineTitle(line))})` : ''}${x.qty > 1 ? `, ${x.qty} stuks op de foto` : ''}. Welk SP-nummer is het?</p>
+    <div id="ph" class="photo-wrap"></div><div id="f"></div>
+    <button class="btn ghost" id="back">Terug naar project</button>`;
+  store.getLoosePhotoUrl(x.photo_path).then((url) => { $('#ph', view).innerHTML = `<img class="photo-preview" src="${esc(url)}" alt="Foto">`; }).catch(() => {});
+  $('#back', view).onclick = () => viewProject(p.id);
+  findStep($('#f', view), { onFound: (item, meta) => {
+    const wrong = line && !itemMatchesLine(item, line);
+    view.innerHTML = `${scanNote(meta)}${itemCard(item)}
+      ${item.status !== 'beschikbaar' ? notice('error', `${displaySp(item)} staat niet als beschikbaar.`, ` Status: ${STATUS_LABEL[item.status] || item.status}${item.holder_name ? ', bij ' + item.holder_name : ''}. Eerst corrigeren.`) : ''}
+      ${wrong ? notice('warn', `Dit is een ${itemName(item)}.`, ` De regel vraagt ${lineTitle(line)}.`) : ''}
+      ${item.status === 'beschikbaar' ? notice('info', `Komt op naam van ${x.issued_by_name}.`, x.qty > 1 ? ' De foto telt daarna één stuk minder.' : ' De foto-registratie wordt dan gesloten.') : ''}
+      <div id="err"></div>
+      <button id="ok" class="btn red big" ${item.status === 'beschikbaar' ? '' : 'disabled'}>${I.check} Koppelen</button>
+      <button id="other" class="btn ghost">Ander nummer</button>
+      <button id="back" class="btn ghost">Terug naar project</button>`;
+    $('#other', view).onclick = () => linkForm(view, p, x, line);
+    $('#back', view).onclick = () => viewProject(p.id);
+    $('#ok', view).onclick = async () => {
+      $('#ok', view).disabled = true;
+      try { await store.linkLoose(x.id, item.id); toast(`${displaySp(item)} gekoppeld`); viewProject(p.id); }
+      catch (e) { $('#err', view).innerHTML = notice('error', 'Koppelen mislukt.', ' ' + errMsg(e)); $('#ok', view).disabled = false; }
+    };
+  } });
+}
+
+// Waar staat het? Plek kiezen + foto en/of korte omschrijving
+function spotForm(view, p) {
+  const st = { place: '', note: '', photoBlob: null, photoUrl: null, busy: false, progress: '', error: '' };
+  const render = () => {
+    const ready = st.place && (st.photoBlob || st.note.trim()) && !st.busy;
+    view.innerHTML = `<h3 class="section" style="margin-top:4px">${esc(p.name)}</h3>
+      <p class="step">Waar staan de spullen? Dan kan een collega ze makkelijk terugvinden.</p>
+      <div class="place-pick">${Object.entries(PLACES).map(([k, v]) => `<button type="button" data-place="${k}" class="${st.place === k ? 'on' : ''}">${v}</button>`).join('')}</div>
+      ${st.photoUrl ? `<img class="photo-preview" src="${st.photoUrl}" alt="Foto"><label class="btn ghost" for="sp" style="margin-top:10px">${I.camera} Nieuwe foto</label>`
+        : `<label class="photo-btn" for="sp">${I.camera}Foto van de plek<span class="small muted" style="font-weight:400">Aanrader</span></label>`}
+      <input id="sp" class="sr-only" type="file" accept="image/*" capture="environment">
+      <label class="field" style="margin-top:14px"><span>Waar precies?</span><input class="input" id="sn" maxlength="200" value="${esc(st.note)}" placeholder="Bijv. achter in hal 2, naast stelling B"></label>
+      ${st.error}
+      ${st.busy ? `<div class="notice info"><span class="spinner"></span><div><strong>${esc(st.progress || 'Opslaan…')}</strong></div></div>` : ''}
+      <button id="ok" class="btn red big" ${ready ? '' : 'disabled'}>${I.check} Plek opslaan</button>
+      <button id="back" class="btn ghost">Terug naar project</button>`;
+    $$('[data-place]', view).forEach((b) => (b.onclick = () => { st.place = b.dataset.place; render(); }));
+    $('#sp', view).onchange = async (ev) => {
+      const f = ev.target.files?.[0]; if (!f) return;
+      try { st.photoBlob = await compressImage(f); st.photoUrl && URL.revokeObjectURL(st.photoUrl); st.photoUrl = URL.createObjectURL(st.photoBlob); st.error = ''; }
+      catch (e) { st.error = notice('error', 'Foto kon niet worden verwerkt.', ' ' + errMsg(e)); }
+      render();
+    };
+    $('#sn', view).oninput = (e) => { st.note = e.target.value; $('#ok', view).disabled = !(st.place && (st.photoBlob || st.note.trim())); };
+    $('#back', view).onclick = () => viewProject(p.id);
+    $('#ok', view).onclick = async () => {
+      st.busy = true; st.error = ''; render();
+      try { await store.addSpot({ projectId: p.id, place: st.place, note: st.note, photoBlob: st.photoBlob, onProgress: (m) => { st.progress = m; render(); } }); toast('Plek opgeslagen'); viewProject(p.id); }
+      catch (e) { st.busy = false; st.error = notice('error', 'Niet opgeslagen.', ' ' + errMsg(e)); render(); }
     };
   };
   render();
@@ -897,7 +1111,7 @@ async function viewOutstanding() {
     ${names.length ? names.map((n) => `
       <h3 class="section">${esc(n)} <span class="muted">(${groups.get(n).length})</span></h3>
       <div class="list">${groups.get(n).sort((a, b) => (a.status_since || a.loose?.issued_at || '').localeCompare(b.status_since || b.loose?.issued_at || '')).map((i) => i.loose
-        ? `<a href="#/project/${esc(i.loose.project_id || '')}"><div class="main"><div class="item-name">${esc(i.loose.description)}${i.loose.qty > 1 ? ' × ' + i.loose.qty : ''}</div><div class="item-sub">${i.loose.kind === 'krat' ? 'Krat' : 'Los'} · sinds ${esc(fmtDate(i.loose.issued_at))}</div></div><span class="thumb-sm" data-lphoto="${esc(i.loose.photo_path)}"></span></a>`
+        ? `<a href="#/project/${esc(i.loose.project_id || '')}"><div class="main"><div class="item-name">${esc(i.loose.description)}${i.loose.qty > 1 ? ' × ' + i.loose.qty : ''}</div><div class="item-sub">${i.loose.kind === 'krat' ? 'Krat' : i.loose.kind === 'foto' ? 'Alleen foto' : 'Los'} · sinds ${esc(fmtDate(i.loose.issued_at))}</div></div><span class="thumb-sm" data-lphoto="${esc(i.loose.photo_path)}"></span></a>`
         : `<a href="#/item/${esc(i.id)}">${itemLine(i, `${esc(fmtKg(i.wll_kg))} · sinds ${esc(fmtDate(i.status_since))}`)}</a>`).join('')}
       </div>`).join('') : '<div class="card empty">Er staat niets uit.</div>'}`;
   bindLoosePhotos(view);
@@ -1236,7 +1450,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.6.2');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.7.0');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -1260,7 +1474,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.6.2');
+    const { mapRows } = await import('./importer.js?v=0.7.0');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -1317,7 +1531,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.6.2');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.7.0');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

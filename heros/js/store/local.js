@@ -1,8 +1,8 @@
 // LOKALE DEMO-OPSLAG (IndexedDB in de browser van dit ene toestel).
 // Let op: deze gegevens worden NIET gedeeld met andere telefoons.
 // Voor gedeeld gebruik: zie supabase.js en README.md.
-import { normalizeSp } from '../sp.js?v=0.6.2';
-import { uid } from '../util.js?v=0.6.2';
+import { normalizeSp } from '../sp.js?v=0.7.0';
+import { uid } from '../util.js?v=0.7.0';
 
 const DB_NAME = 'heros-materiaal-demo';
 const DB_VERSION = 2;
@@ -66,6 +66,7 @@ export class LocalStore {
 
   _all(store) { return req(this.db.transaction(store).objectStore(store).getAll()); }
   _get(store, key) { return req(this.db.transaction(store).objectStore(store).get(key)); }
+  async _put(store, val) { const t = this.db.transaction(store, 'readwrite'); t.objectStore(store).put(val); await txDone(t); return val; }
 
   _requireUser() { if (!this.user) throw new AppError('AUTH', 'Je bent niet ingelogd.'); }
   _requireAdmin() { this._requireUser(); if (this.user.role !== 'admin') throw new AppError('FORBIDDEN', 'Alleen kantoor/admin mag dit.'); }
@@ -273,7 +274,9 @@ export class LocalStore {
       id: old?.id || uid(), name: p.name.trim(), location_text: p.location_text?.trim() || null, starts_on: p.starts_on || null,
       notes: p.notes?.trim() || null, status: old?.status || 'open', created_by: old?.created_by || this.user.id,
       created_at: old?.created_at || now, updated_at: now, members: [...new Set(p.members || [])],
-      lines: (p.lines || []).map((l, i) => ({ id: l.id || uid(), kind: l.kind, soort: l.soort?.trim() || null, description: l.description?.trim() || null, qty: Math.max(1, parseInt(l.qty, 10) || 1), sort: i + 1 })),
+      lines: (p.lines || []).map((l, i) => ({ id: l.id || uid(), kind: l.kind, soort: l.soort?.trim() || null, description: l.description?.trim() || null,
+        naam: l.naam?.trim() || null, wll_t: l.wll_t ?? null, wl_m: l.wl_m ?? null, qty: Math.max(1, parseInt(l.qty, 10) || 1), sort: i + 1 })),
+      spots: old?.spots || [], notes_list: old?.notes_list || [],
     };
     const tx = this.db.transaction('projects', 'readwrite'); tx.objectStore('projects').put(rec); await txDone(tx);
     return rec.id;
@@ -325,6 +328,64 @@ export class LocalStore {
     const p = await this._get('photos', path);
     if (!p) throw new AppError('PHOTO_MISSING', 'Foto niet gevonden op dit toestel.');
     return URL.createObjectURL(p.blob);
+  }
+
+  async linkLoose(looseId, itemId) {
+    this._requireAdmin();
+    const lo = await this._get('loose', looseId); if (!lo) throw new AppError('NOT_FOUND', 'Registratie niet gevonden.');
+    const item = await this._get('items', itemId); if (!item) throw new AppError('NOT_FOUND', 'Artikel niet gevonden.');
+    const now = new Date().toISOString();
+    if (lo.returned_at) { await this._put('loose', { ...lo, linked_item: item.id }); return 'gekoppeld'; }
+    if (item.status !== 'beschikbaar') throw new AppError('NOT_AVAILABLE', `${item.sp_original} staat niet als beschikbaar (status: ${item.status}).`);
+    const holder = { id: lo.issued_by, name: lo.issued_by_name };
+    const tx = { ...this._newTx(item, 'uitgifte', { new_status: 'uitgegeven', project_id: lo.project_id, note: 'Meegenomen met alleen een foto; SP gekoppeld door ' + this.user.name }), user_id: holder.id, user_name: holder.name };
+    const t = this.db.transaction(['items', 'transactions', 'loose'], 'readwrite');
+    t.objectStore('items').put({ ...item, status: 'uitgegeven', holder_id: holder.id, holder_name: holder.name, project_id: lo.project_id, status_since: now, updated_at: now });
+    t.objectStore('transactions').put(tx);
+    if (lo.qty > 1) t.objectStore('loose').put({ ...lo, qty: lo.qty - 1 });
+    else t.objectStore('loose').put({ ...lo, linked_item: item.id, returned_at: now, returned_by: this.user.id, returned_by_name: this.user.name, return_note: 'Omgezet naar ' + item.sp_original });
+    await txDone(t);
+    return lo.qty > 1 ? 'omgezet_deel' : 'omgezet';
+  }
+
+  // ---------- Waar staat het? / notities (in het projectrecord) ----------
+  async _patchProject(id, fn) {
+    const t = this.db.transaction('projects', 'readwrite'); const st = t.objectStore('projects');
+    const p = await req(st.get(id)); if (!p) throw new AppError('NOT_FOUND', 'Project niet gevonden.');
+    const res = fn(p); st.put(p); await txDone(t); return res;
+  }
+  async listSpots(projectId) { this._requireUser(); return [...((await this._get('projects', projectId))?.spots || [])].sort((a, b) => b.created_at.localeCompare(a.created_at)); }
+  async addSpot({ projectId, place, note, photoBlob }) {
+    this._requireUser();
+    if (!['hal', 'terrein', 'bouwplaats'].includes(place)) throw new AppError('VALIDATION', 'Kies hal, terrein of bouwplaats.');
+    if (!note?.trim() && !photoBlob) throw new AppError('VALIDATION', 'Maak een foto of schrijf erbij waar het staat.');
+    const now = new Date().toISOString(); let photo = null;
+    if (photoBlob) { photo = uid(); await this._put('photos', { id: photo, blob: photoBlob, user_id: this.user.id, created_at: now, shared: true }); }
+    const rec = { id: uid(), project_id: projectId, place, note: note?.trim() || null, photo_path: photo, created_by: this.user.id, created_by_name: this.user.name, created_at: now };
+    await this._patchProject(projectId, (p) => { p.spots = [...(p.spots || []), rec]; });
+    return rec;
+  }
+  async deleteSpot(id) {
+    this._requireUser();
+    const p = (await this._all('projects')).find((x) => (x.spots || []).some((s) => s.id === id));
+    const s = p?.spots.find((x) => x.id === id);
+    if (!s || (s.created_by !== this.user.id && this.user.role !== 'admin')) throw new AppError('FORBIDDEN', 'Alleen wie de plek toevoegde of kantoor kan hem weghalen.');
+    await this._patchProject(p.id, (q) => { q.spots = q.spots.filter((x) => x.id !== id); });
+  }
+  async listNotes(projectId) { this._requireUser(); return [...((await this._get('projects', projectId))?.notes_list || [])]; }
+  async addNote(projectId, text) {
+    this._requireUser();
+    if (!text?.trim()) throw new AppError('VALIDATION', 'Notitie is leeg.');
+    const rec = { id: uid(), project_id: projectId, user_id: this.user.id, user_name: this.user.name, text: text.trim().slice(0, 1000), created_at: new Date().toISOString() };
+    await this._patchProject(projectId, (p) => { p.notes_list = [...(p.notes_list || []), rec]; });
+    return rec;
+  }
+  async deleteNote(id) {
+    this._requireUser();
+    const p = (await this._all('projects')).find((x) => (x.notes_list || []).some((s) => s.id === id));
+    const n = p?.notes_list.find((x) => x.id === id);
+    if (!n || (n.user_id !== this.user.id && this.user.role !== 'admin')) throw new AppError('FORBIDDEN', 'Alleen wie de notitie schreef of kantoor kan hem weghalen.');
+    await this._patchProject(p.id, (q) => { q.notes_list = q.notes_list.filter((x) => x.id !== id); });
   }
 
   // ---------- Medewerkers ----------
