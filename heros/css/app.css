@@ -603,3 +603,23 @@ h2.hello { font-size: 1.55rem; margin: 18px 0 16px; line-height: 1.2; }
 .lg-base { background: #C8102E; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #C8102E; }
 .lg-pin { background: #C8102E; border-radius: 50% 50% 50% 0 !important; transform: rotate(-45deg); }
 .lg-late { background: #111; border-radius: 50% 50% 50% 0 !important; transform: rotate(-45deg); }
+/* 0.9.7: wie heeft wat mee */
+.who-has { margin-top: 8px; }
+.who-has .section .muted { font-weight: 600; font-size: .9rem; }
+.who-filter { margin-bottom: 10px; }
+.who-list { display: grid; gap: 8px; }
+.who-person { padding: 0; margin: 0 !important; }
+.who-person summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; min-height: 60px; }
+.who-person summary::-webkit-details-marker { display: none; }
+.who-person summary::after { content: '›'; margin-left: auto; color: var(--muted); font-size: 1.4rem; transition: transform .15s; }
+.who-person[open] summary::after { transform: rotate(90deg); }
+.who-person .avatar { width: 40px; height: 40px; font-size: .9rem; }
+.who-name { display: flex; flex-direction: column; }
+.who-items { border-top: 1px solid var(--line); }
+.who-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; text-decoration: none; color: inherit; border-bottom: 1px solid var(--line); }
+.who-row:last-child { border-bottom: 0; }
+.who-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.who-main b { font-size: .98rem; }
+.who-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700; font-size: .85rem; color: var(--ink-2); }
+.who-sub { color: var(--muted); font-size: .82rem; }
+@media (min-width: 960px) { .who-list { grid-template-columns: 1fr 1fr; align-items: start; } }

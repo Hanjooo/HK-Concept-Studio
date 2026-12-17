@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.9.6';
-import { LocalStore } from './store/local.js?v=0.9.6';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.6';
-import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.6';
-import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.6';
+import { CONFIG } from './config.js?v=0.9.7';
+import { LocalStore } from './store/local.js?v=0.9.7';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.7';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.7';
+import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.7';
 
-export const APP_VERSION = '0.9.6';
+export const APP_VERSION = '0.9.7';
 const app = document.getElementById('app');
 let store;
 
@@ -302,7 +302,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.9.6');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.9.7');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -343,7 +343,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.9.6');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.9.7');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -1515,6 +1515,46 @@ function viewWhere() {
       $('#again', view).onclick = () => viewWhere();
     },
   });
+  whoHasList(view);
+}
+
+// "Wie heeft wat mee?": per collega de artikelen en losse spullen die op zijn naam staan
+async function whoHasList(view) {
+  const box = document.createElement('div'); box.className = 'who-has'; view.appendChild(box);
+  box.innerHTML = '<h3 class="section">Wie heeft wat mee?</h3><div class="card empty small"><span class="spinner"></span> Laden…</div>';
+  try {
+    const [out, loose, pm] = await Promise.all([store.listItems({ status: 'uitgegeven' }), store.listLoose({ open: true }).catch(() => []), projectMap()]);
+    const people = new Map();
+    const add = (id, name, e) => { const k = id || name || '?'; const p = people.get(k) || people.set(k, { id, name: name || 'Onbekend', list: [] }).get(k); p.list.push(e); };
+    out.forEach((i) => add(i.holder_id, i.holder_name, { item: i, pid: i.project_id, since: i.status_since }));
+    loose.forEach((l) => add(l.issued_by, l.issued_by_name, { loose: l, pid: l.project_id, since: l.issued_at }));
+    const list = [...people.values()].sort((a, b) => (a.id === store.user.id ? -1 : b.id === store.user.id ? 1 : b.list.length - a.list.length || a.name.localeCompare(b.name, 'nl')));
+    if (!list.length) { box.innerHTML = '<h3 class="section">Wie heeft wat mee?</h3><div class="card empty">Er staat niets uit. Alles is binnen.</div>'; return; }
+    const total = list.reduce((n, p) => n + p.list.length, 0);
+    const row = (e) => {
+      const p = pm[e.pid], late = p && isLate(p);
+      const sub = [p ? esc(p.name) : 'geen project', 'sinds ' + esc(fmtDate(e.since))].join(' · ');
+      return e.item
+        ? `<a class="who-row" href="#/item/${esc(e.item.id)}"><span class="who-main"><b>${esc(itemName(e.item))}</b><span class="who-code">${esc(displaySp(e.item))}</span><span class="who-sub">${sub}</span></span>${late ? lateTag() : ''}</a>`
+        : `<a class="who-row" href="#/project/${esc(e.pid || '')}"><span class="who-main"><b>${esc(e.loose.description)}${e.loose.qty > 1 ? ' × ' + e.loose.qty : ''}</b><span class="who-code">${e.loose.kind === 'krat' ? 'krat' : e.loose.kind === 'foto' ? 'alleen foto' : 'los'}</span><span class="who-sub">${sub}</span></span>${late ? lateTag() : ''}</a>`;
+    };
+    box.innerHTML = `<h3 class="section">Wie heeft wat mee? <span class="muted">${total} ${total === 1 ? 'stuk' : 'stuks'} bij ${list.length} ${list.length === 1 ? 'collega' : 'collega\'s'}</span></h3>
+      <input class="input who-filter" id="whoQ" type="search" placeholder="Filter op naam, artikel of nummer">
+      <div class="who-list">${list.map((p, k) => { const nLate = p.list.filter((e) => pm[e.pid] && isLate(pm[e.pid])).length;
+        return `<details class="card who-person" data-k="${k}" ${p.id === store.user.id ? 'open' : ''}>
+          <summary><span class="avatar">${esc(initials(p.name))}</span><span class="who-name"><b>${esc(p.name)}${p.id === store.user.id ? ' (jij)' : ''}</b><span class="muted small">${p.list.length} ${p.list.length === 1 ? 'stuk' : 'stuks'}${nLate ? ` · <span class="late-text">${nLate} te laat</span>` : ''}</span></span></summary>
+          <div class="who-items">${p.list.sort((a, b) => (a.since || '').localeCompare(b.since || '')).map(row).join('')}</div></details>`; }).join('')}</div>`;
+    $('#whoQ', box).oninput = (ev) => {
+      const q = ev.target.value.trim().toLowerCase();
+      $$('.who-person', box).forEach((d) => {
+        const p = list[+d.dataset.k];
+        const hitName = p.name.toLowerCase().includes(q);
+        let any = false;
+        $$('.who-row', d).forEach((r) => { const ok = !q || hitName || r.textContent.toLowerCase().includes(q); r.hidden = !ok; any ||= ok; });
+        d.hidden = !any; if (q && any) d.open = true;
+      });
+    };
+  } catch (e) { box.innerHTML = `<h3 class="section">Wie heeft wat mee?</h3>${notice('error', 'Kon de lijst niet laden.', ' ' + errMsg(e))}`; }
 }
 
 // ---------- QR-labels voor kratten (Dymo) ----------
@@ -2029,7 +2069,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.6');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.7');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -2060,7 +2100,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.9.6');
+    const { mapRows } = await import('./importer.js?v=0.9.7');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2122,7 +2162,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.6');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.7');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });
