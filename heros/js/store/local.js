@@ -1,8 +1,8 @@
 // LOKALE DEMO-OPSLAG (IndexedDB in de browser van dit ene toestel).
 // Let op: deze gegevens worden NIET gedeeld met andere telefoons.
 // Voor gedeeld gebruik: zie supabase.js en README.md.
-import { normalizeSp } from '../sp.js?v=0.8.0';
-import { uid } from '../util.js?v=0.8.0';
+import { normalizeSp } from '../sp.js?v=0.8.1';
+import { uid } from '../util.js?v=0.8.1';
 
 const DB_NAME = 'heros-materiaal-demo';
 const DB_VERSION = 3;
