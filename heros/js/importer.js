@@ -8,8 +8,8 @@
 //   Omschrijving     -> description
 //   Werklast (kg)    -> wll_kg
 //   overige kolommen -> extra { kolomnaam: waarde } (geen informatieverlies)
-import { normalizeImportCode } from './sp.js?v=0.9.2';
-import { soortFromDescription } from './soort.js?v=0.9.2';
+import { normalizeImportCode } from './sp.js?v=0.9.4';
+import { soortFromDescription } from './soort.js?v=0.9.4';
 
 const strip = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 

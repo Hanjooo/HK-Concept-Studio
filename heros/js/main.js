@@ -1,11 +1,11 @@
 // HEROS Materiaalbeheer — testversie (web-app voor iPhone en Android)
-import { CONFIG } from './config.js?v=0.9.2';
-import { LocalStore } from './store/local.js?v=0.9.2';
-import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.2';
-import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.2';
-import { categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.2';
+import { CONFIG } from './config.js?v=0.9.4';
+import { LocalStore } from './store/local.js?v=0.9.4';
+import { esc, fmtDate, fmtDateTime, fmtKg, greeting, compressImage, loadImage, STATUS_LABEL, TYPE_LABEL, CONDITION_LABEL } from './util.js?v=0.9.4';
+import { normalizeSp, normalizeCode, isSpNorm, displaySp, spDigits, matchScanText, cleanUsername } from './sp.js?v=0.9.4';
+import { familyOf, commonPrefix, soortParts, categoryOf, categoryName, CATEGORIES, soortFromDescription, NAMEN, normalizeNaam, parseWll, parseMeters, fmtT, fmtM, lineSoort, lineParts, parseSoort, itemMatchesLine } from './soort.js?v=0.9.4';
 
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.9.4';
 const app = document.getElementById('app');
 let store;
 
@@ -302,7 +302,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId;
     const status = (m) => { if (!cancelled()) setStatus(m); };
     try {
-      const { readText, toCanvas } = await import('./paddle.js?v=0.9.2');
+      const { readText, toCanvas } = await import('./paddle.js?v=0.9.4');
       const img = await loadImage(file);
       const canvas = toCanvas(img, 1600);
       const inv = await getItems();
@@ -343,7 +343,7 @@ function findStep(view, { stepText, onFound, compact = false }) {
     const my = ++scanId, cancelled = () => my !== scanId || (stream && !liveOn);
     const status = (m) => { if (my === scanId) setStatus(m); };
     try {
-      const { readText, loadEngine } = await import('./paddle.js?v=0.9.2');
+      const { readText, loadEngine } = await import('./paddle.js?v=0.9.4');
       await loadEngine(status);
       if (my !== scanId) return;
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -1626,63 +1626,118 @@ function damageForm(view, item, meta) {
 
 // ---------- Voorraad ----------
 let invState = { q: '', status: '', view: 'soort', cat: '' };
+const invOpen = new Map(); // soort-key -> gekozen variant (opengeklapt)
 async function viewInventory() {
   const view = layout({ tab: 'voorraad', title: 'Voorraad', wide: true });
+  view.innerHTML = '<div class="card empty"><span class="spinner"></span> Voorraad laden…</div>';
   const all = await store.listItems({});
-  const counts = { '': all.length, beschikbaar: 0, uitgegeven: 0, quarantaine: 0 };
-  all.forEach((i) => counts[i.status]++);
   const anyTest = all.some((i) => i.is_test);
-  view.innerHTML = `
-    <p class="sub" style="margin-bottom:12px">${esc(store.location)} · ${all.length} artikelen${anyTest ? ' · <span class="tag">PROEF</span> testselectie' : ''}</p>
-    ${all.length === 0 ? notice('info', 'Nog geen artikelen.', isAdmin() ? ' Laad de proefdata via Profiel → Artikelen importeren.' : ' Vraag kantoor om de proefdata te laden.') : ''}
-    <div class="inv-search"><input id="q" class="input" type="search" placeholder="Zoek op SP-nummer, code, naam of omschrijving" value="${esc(invState.q)}">
-      <a class="btn ghost inv-scan" href="#/waar" aria-label="Scan een SP-nummer">${I.scanText}</a></div>
-    <div class="chips cat-chips" id="cats"></div>
-    <div class="inv-bar">
-      <div class="chips wrap">${[['', 'Alle'], ['beschikbaar', 'Beschikbaar'], ['uitgegeven', 'Uitgegeven'], ['quarantaine', 'Quarantaine']]
-        .map(([v, l]) => `<button data-s="${v}" class="${invState.status === v ? 'on' : ''}">${l} (${counts[v]})</button>`).join('')}</div>
-      <div class="seg inv-view"><button type="button" data-v="soort" class="${invState.view === 'soort' ? 'sel' : ''}">Per soort</button><button type="button" data-v="sp" class="${invState.view === 'sp' ? 'sel' : ''}">Per nummer</button></div>
-    </div>
-    <div id="results"></div>`;
+  all.forEach((i) => { i._cat = categoryOf(i); i._sp = soortParts(i); });
+  const cats = [...CATEGORIES.map((c) => c[0]), 'overig'];
+  const STATUS = [['', 'Alle statussen'], ['beschikbaar', 'Beschikbaar'], ['uitgegeven', 'Uitgegeven'], ['quarantaine', 'Quarantaine']];
   const kgExtra = (i) => (/\d\s*t$/.test(itemName(i)) ? '' : esc(fmtKg(i.wll_kg)));
-  const catCount = {}; all.forEach((i) => { const c = categoryOf(i); catCount[c] = (catCount[c] || 0) + 1; });
-  const cats = [...CATEGORIES.map((c) => c[0]), 'overig'].filter((k) => catCount[k]);
-  if (invState.cat && !catCount[invState.cat]) invState.cat = '';
-  $('#cats', view).innerHTML = cats.length > 1 ? [['', `Alle soorten`], ...cats.map((k) => [k, `${categoryName(k)} (${catCount[k]})`])]
-    .map(([k, l]) => `<button data-c="${k}" class="${invState.cat === k ? 'on' : ''}">${esc(l)}</button>`).join('') : '';
-  $$('[data-c]', view).forEach((b) => (b.onclick = () => { invState.cat = b.dataset.c; $$('[data-c]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
-  $('#cats [data-c].on', view)?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  const draw = async () => {
-    const items = (await store.listItems(invState)).filter((i) => !invState.cat || categoryOf(i) === invState.cat);
-    const el = $('#results', view);
-    if (!items.length) { el.innerHTML = '<div class="card empty">Geen artikelen gevonden.</div>'; return; }
-    if (invState.view === 'sp' || invState.q.trim()) {
-      const row = (i) => `<a href="#/item/${esc(i.id)}">${itemLine(i, `${kgExtra(i)}${i.status === 'uitgegeven' && i.holder_name ? `${kgExtra(i) ? ' · ' : ''}${esc(i.holder_name)}` : ''}`, { noTest: true })}${statusBadge(i.status)}</a>`;
-      let shown = 200;
-      const paint = () => {
-        el.innerHTML = `<div class="list">${items.slice(0, shown).map(row).join('')}</div>
-          ${items.length > shown ? `<button class="btn ghost" id="more" style="margin-top:10px">Toon meer (${items.length - shown} over)</button>` : ''}`;
-        const m = $('#more', el); if (m) m.onclick = () => { shown += 500; paint(); };
-      };
-      paint();
+  const row = (i) => `<a href="#/item/${esc(i.id)}">${itemLine(i, `${kgExtra(i)}${i.status === 'uitgegeven' && i.holder_name ? `${kgExtra(i) ? ' · ' : ''}${esc(i.holder_name)}` : ''}`, { noTest: true })}${statusBadge(i.status)}</a>`;
+  const statusNote = (list) => { const u = list.filter((i) => i.status === 'uitgegeven').length, q = list.filter((i) => i.status === 'quarantaine').length;
+    return `${u ? ` · <span class="st-u">${u} uit</span>` : ''}${q ? ` · <span class="st-q">${q} quarantaine</span>` : ''}`; };
+
+  view.innerHTML = `
+    <p class="sub" style="margin-bottom:12px">${esc(store.location)} · ${all.length} artikelen${anyTest ? ' · <span class="tag">PROEF</span>' : ''}</p>
+    ${all.length === 0 ? notice('info', 'Nog geen artikelen.', isAdmin() ? ' Laad artikelen via Profiel → Artikelen importeren.' : ' Vraag kantoor om de artikelen te laden.') : ''}
+    <div class="inv-search"><input id="q" class="input" type="search" placeholder="Zoek op nummer, code, naam of omschrijving" value="${esc(invState.q)}">
+      <a class="btn ghost inv-scan" href="#/waar" aria-label="Scan een nummer">${I.scanText}</a></div>
+    <div id="results"></div>`;
+  const el = $('#results', view);
+
+  const paintList = (items, { title = '' } = {}) => {
+    let shown = 200;
+    const paint = () => {
+      el.innerHTML = `${title}<div class="list">${items.slice(0, shown).map(row).join('') || '<div class="empty">Geen artikelen gevonden.</div>'}</div>
+        ${items.length > shown ? `<button class="btn ghost" id="more" style="margin-top:10px">Toon meer (${items.length - shown} over)</button>` : ''}`;
+      const m = $('#more', el); if (m) m.onclick = () => { shown += 500; paint(); };
+    };
+    paint();
+  };
+
+  const draw = () => {
+    const q = invState.q.trim();
+    // Zoeken: altijd losse artikelen, alle categorieën
+    if (q) {
+      const nq = normalizeCode(q), tq = q.toLowerCase();
+      const hits = all.filter((i) => (!invState.status || i.status === invState.status)
+        && ((i.sp_norm || '').includes(nq) || (i.sp_norm || '').includes(nq.replace(/^SP/, '')) || (i.sp_original || '').toLowerCase().includes(tq) || itemName(i).toLowerCase().includes(tq) || (i.description || '').toLowerCase().includes(tq)));
+      return paintList(hits, { title: `<p class="small muted inv-count">${hits.length} gevonden${invState.status ? ' · ' + esc(STATUS.find((x) => x[0] === invState.status)[1].toLowerCase()) : ''}</p>` });
+    }
+    // Geen categorie gekozen: tegels
+    if (!invState.cat) {
+      const per = {}; all.filter((i) => !invState.status || i.status === invState.status).forEach((i) => (per[i._cat] ||= []).push(i));
+      el.innerHTML = `${invState.status ? `<div class="inv-filter">Alleen <b>${esc(STATUS.find((x) => x[0] === invState.status)[1].toLowerCase())}</b> <button class="linkbtn" id="clrSt">alles tonen</button></div>` : ''}
+        ${Object.keys(per).length ? '' : '<div class="card empty">Niets met deze status.</div>'}<div class="cat-tiles">${cats.filter((k) => per[k]).map((k) => `
+        <button class="cat-tile" data-cat="${k}"><b>${esc(categoryName(k))}</b><span>${per[k].length} stuks${statusNote(per[k])}</span></button>`).join('')}</div>`;
+      $$('[data-cat]', el).forEach((b) => (b.onclick = () => { invState.cat = b.dataset.cat; window.scrollTo(0, 0); draw(); }));
+      const cs = $('#clrSt', el); if (cs) cs.onclick = () => { invState.status = ''; draw(); };
       return;
     }
+    // Binnen een categorie
+    const inCat = all.filter((i) => i._cat === invState.cat && (!invState.status || i.status === invState.status));
+    const head = `<div class="inv-head">
+        <button class="backbtn inv-back" id="catBack">${I.back} Alle categorieën</button>
+        <h3 class="inv-cat">${esc(categoryName(invState.cat))} <span class="muted">${inCat.length}</span></h3>
+        <div class="inv-tools">
+          <select class="input inv-status" id="st">${STATUS.map(([v, l]) => `<option value="${v}" ${invState.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <div class="seg inv-view"><button type="button" data-v="soort" class="${invState.view === 'soort' ? 'sel' : ''}">Per soort</button><button type="button" data-v="sp" class="${invState.view === 'sp' ? 'sel' : ''}">Per nummer</button></div>
+        </div></div>`;
+    const bindHead = () => {
+      $('#catBack', el).onclick = () => { invState.cat = ''; invOpen.clear(); draw(); };
+      $('#st', el).onchange = (e) => { invState.status = e.target.value; draw(); };
+      $$('[data-v]', el).forEach((b) => (b.onclick = () => { invState.view = b.dataset.v; draw(); }));
+    };
+    if (invState.view === 'sp') { paintList(inCat, { title: head }); return bindHead(); }
+    // Eén kaart per familie (bijv. "Kettingleng"), knopjes per werklast/lengte
     const groups = new Map();
-    items.forEach((i) => { const k = itemName(i); (groups.get(k) || groups.set(k, []).get(k)).push(i); });
-    const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }));
-    el.innerHTML = `<div class="soort-list">${keys.map((k) => { const g = groups.get(k), c = { beschikbaar: 0, uitgegeven: 0, quarantaine: 0 }; g.forEach((i) => c[i.status]++);
-      return `<details class="soort-group card">
-        <summary><span class="sg-name">${esc(k)}</span>
-          <span class="sg-counts">${c.beschikbaar ? `<span class="sg b" title="Beschikbaar">${c.beschikbaar}</span>` : ''}${c.uitgegeven ? `<span class="sg u" title="Uitgegeven">${c.uitgegeven}</span>` : ''}${c.quarantaine ? `<span class="sg q" title="Quarantaine">${c.quarantaine}</span>` : ''}</span>
-          <span class="sg-total">${g.length}</span></summary>
-        <div class="sg-items">${g.map((i) => `<a class="sp-chip st-${esc(i.status)}" href="#/item/${esc(i.id)}" title="${esc(STATUS_LABEL[i.status] || i.status)}${i.holder_name ? ' · ' + esc(i.holder_name) : ''}">${esc(displaySp(i))}${i.status === 'uitgegeven' && i.holder_name ? ` <small>${esc(i.holder_name.split(' ')[0])}</small>` : ''}</a>`).join('')}</div>
-      </details>`; }).join('')}</div>
-      <p class="small muted inv-legend"><span class="sg b">n</span> beschikbaar <span class="sg u">n</span> uitgegeven <span class="sg q">n</span> quarantaine · tik op een soort voor de SP-nummers</p>`;
+    inCat.forEach((i) => { const k = familyOf(i._sp.base); const g = groups.get(k) || groups.set(k, { bases: {}, items: [] }).get(k); g.items.push(i); g.bases[i._sp.base] = (g.bases[i._sp.base] || 0) + 1; });
+    const list = [...groups.entries()].map(([key, g]) => {
+      const bases = Object.keys(g.bases);
+      const name = bases.length === 1 ? bases[0] : commonPrefix(bases) || Object.entries(g.bases).sort((a, b) => b[1] - a[1])[0][0];
+      return { key, name: name.charAt(0).toUpperCase() + name.slice(1), items: g.items, multi: bases.length > 1, bases: bases.length };
+    }).sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name, 'nl', { numeric: true }));
+    const MAXV = 8;
+    const sub = (name, base) => { const rest = base.slice(name.length).replace(/^[\s,:-]+/, ''); return rest || 'standaard'; };
+    el.innerHTML = head + (list.length ? `<div class="soort-cards">${list.map((g) => {
+      const vars = new Map(); g.items.forEach((i) => { const vk = i._sp.variant === 'zonder WLL' ? 'overig' : i._sp.variant; const v = vars.get(vk) || vars.set(vk, { sort: vk === 'overig' ? Infinity : i._sp.sortVal, items: [] }).get(vk); v.items.push(i); });
+      let vlist = [...vars.entries()].sort((a, b) => a[1].sort - b[1].sort);
+      const open = invOpen.get(g.key), showAllV = invOpen.get(g.key + '|v');
+      let hidden = 0;
+      if (!showAllV && vlist.length > MAXV + 1) {
+        const keep = new Set([...vlist].sort((a, b) => b[1].items.length - a[1].items.length).slice(0, MAXV).map((x) => x[0]));
+        if (open) keep.add(open);
+        hidden = vlist.filter((x) => !keep.has(x[0])).length;
+        vlist = vlist.filter((x) => keep.has(x[0]));
+      }
+      const openItems = open && vars.get(open)?.items;
+      const chipsFor = (arr) => arr.slice(0, invOpen.get(g.key + '|all') ? 9999 : 60).map((i) => `<a class="sp-chip st-${esc(i.status)}" href="#/item/${esc(i.id)}" title="${esc(i.description || '')}${i.holder_name ? ' · ' + esc(i.holder_name) : ''}">${esc(displaySp(i))}${i.status === 'uitgegeven' && i.holder_name ? ` <small>${esc(i.holder_name.split(' ')[0])}</small>` : ''}</a>`).join('');
+      let itemsHtml = '';
+      if (openItems) {
+        const byBase = new Map(); openItems.forEach((i) => (byBase.get(i._sp.base) || byBase.set(i._sp.base, []).get(i._sp.base)).push(i));
+        itemsHtml = byBase.size > 1 || open === 'overig'
+          ? [...byBase.entries()].sort((a, b) => b[1].length - a[1].length).map(([base, arr]) => `<div class="sc-sub"><span class="sc-subname">${esc(sub(g.name, base))} <span class="muted">${arr.length}</span></span><div class="sc-chips">${chipsFor(arr)}</div></div>`).join('')
+          : `<div class="sc-chips">${chipsFor(openItems)}</div>`;
+        if (openItems.length > 60 && !invOpen.get(g.key + '|all')) itemsHtml += `<button class="linkbtn" data-all="${esc(g.key)}">toon alle ${openItems.length}</button>`;
+      }
+      return `<div class="card soort-card">
+        <div class="sc-top"><b>${esc(g.name)}</b><span class="muted small">${g.items.length} stuks${statusNote(g.items)}</span></div>
+        ${g.multi ? `<div class="small muted sc-kinds">${g.bases} uitvoeringen</div>` : ''}
+        <div class="sc-vars">${vlist.map(([v, d]) => `<button class="var-chip ${open === v ? 'on' : ''} ${v === 'overig' ? 'other' : ''}" data-k="${esc(g.key)}" data-var="${esc(v)}">${v === 'overig' ? 'zonder werklast' : esc(v)} <span>${d.items.length}</span></button>`).join('')}
+          ${hidden ? `<button class="var-chip more" data-morev="${esc(g.key)}">+${hidden} meer</button>` : ''}</div>
+        ${openItems ? `<div class="sc-items">${itemsHtml}</div>` : ''}
+      </div>`; }).join('')}</div>` : '<div class="card empty">Niets gevonden met deze status.</div>');
+    bindHead();
+    const keep = (fn) => () => { const y = window.scrollY; fn(); draw(); window.scrollTo(0, y); };
+    $$('[data-var]', el).forEach((b) => (b.onclick = keep(() => { const k = b.dataset.k; invOpen.get(k) === b.dataset.var ? invOpen.delete(k) : invOpen.set(k, b.dataset.var); invOpen.delete(k + '|all'); })));
+    $$('[data-all]', el).forEach((b) => (b.onclick = keep(() => invOpen.set(b.dataset.all + '|all', true))));
+    $$('[data-morev]', el).forEach((b) => (b.onclick = keep(() => invOpen.set(b.dataset.morev + '|v', true))));
   };
   let t;
   $('#q', view).oninput = (e) => { invState.q = e.target.value; clearTimeout(t); t = setTimeout(draw, 150); };
-  $$('[data-s]', view).forEach((b) => (b.onclick = () => { invState.status = b.dataset.s; $$('[data-s]', view).forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
-  $$('[data-v]', view).forEach((b) => (b.onclick = () => { invState.view = b.dataset.v; $$('[data-v]', view).forEach((x) => x.classList.toggle('sel', x === b)); draw(); }));
   draw();
 }
 
@@ -1959,7 +2014,7 @@ async function viewImport() {
       const f = ev.target.files?.[0];
       if (!f) return;
       try {
-        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.2');
+        const { readXlsxFirstSheet } = await import('./xlsx.js?v=0.9.4');
         const { rows } = await readXlsxFirstSheet(await f.arrayBuffer());
         await analyse(rows, 'excel: ' + f.name, $('#istest', view).checked);
       } catch (e) { out = notice('error', 'Bestand kon niet worden gelezen.', ' ' + errMsg(e)); draw(); }
@@ -1990,7 +2045,7 @@ async function viewImport() {
   };
   const viewImportRefresh = async () => { const it = await store.listItems({}); items.length = 0; items.push(...it); draw(); };
   async function analyse(rows, source, isTest) {
-    const { mapRows } = await import('./importer.js?v=0.9.2');
+    const { mapRows } = await import('./importer.js?v=0.9.4');
     const res = mapRows(rows, await store.existingSpNorms());
     preview = { ...res, source, isTest };
     out = ''; draw();
@@ -2052,7 +2107,7 @@ async function boot() {
     if (params.has('demo')) { try { sessionStorage.setItem('heros.demo', params.get('demo') === '0' ? '' : '1'); } catch {} }
     let demo = false; try { demo = sessionStorage.getItem('heros.demo') === '1'; } catch {}
     if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !demo) {
-      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.2');
+      const { SupabaseStore } = await import('./store/supabase.js?v=0.9.4');
       store = new SupabaseStore({ url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, location: CONFIG.LOCATION, bucket: CONFIG.PHOTO_BUCKET, loginDomain: CONFIG.LOGIN_DOMAIN, usersFunction: CONFIG.USERS_FUNCTION || 'gebruikers' });
     } else {
       store = new LocalStore({ location: CONFIG.LOCATION || 'Moerdijk' });

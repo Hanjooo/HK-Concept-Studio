@@ -120,17 +120,58 @@ export function itemMatchesLine(item, line) {
 // ---------- Categorieën voor de voorraad (op naam + omschrijving; eerste treffer telt) ----------
 export const CATEGORIES = [
   ['sluiting', 'Sluitingen', /sluiting|shackle/i],
-  ['band', 'Hijsbanden', /hijsband|polyweb|\bband\b/i],
-  ['strop', 'Rondstroppen', /strop/i],
   ['ketting', 'Kettingen', /ketting|sprong/i],
-  ['kabel', 'Staalkabels', /staalkabel|staaldraad|kabel|grommer|grommet|wire rope/i],
+  ['band', 'Hijsbanden', /hijsband|polyweb|\bband\b/i],
+  ['strop', 'Rondstroppen', /rondstrop|ankerstrop|\bstrop\b/i],
+  ['kabel', 'Staalkabels', /staalkabel|staaldraad|staalstrop|kabel|grommer|grommet|wire rope/i],
   ['haak', 'Haken, ogen en schalmen', /haak|schalm|hijsoog|oogbout|oogmoer|\boog\b|wartel|wirbel|hijslus|hijspunt|hijsplaat|klauw/i],
   ['klem', 'Klemmen', /klem/i],
   ['evenaar', 'Evenaars en balken', /evenaar|traverse|balk|juk|spreader/i],
   ['valbev', 'Valbeveiliging', /gordel|harnas|valbeveilig|valstopper|vanglijn|lijn/i],
 ];
+// Volgorde voor het zoeken op de NAAM (specifiek eerst): een kettingviersprong "met sluitingen" is een ketting
+const NAME_ORDER = ['ketting', 'kabel', 'sluiting', 'band', 'strop', 'haak', 'klem', 'evenaar', 'valbev'];
 export function categoryOf(item) {
-  const t = `${item.soort || ''} ${item.description || ''}`;
-  return (CATEGORIES.find(([, , re]) => re.test(t)) || ['overig'])[0];
+  const byKey = Object.fromEntries(CATEGORIES.map((c) => [c[0], c[2]]));
+  const name = String(item.soort || '');
+  for (const k of NAME_ORDER) if (byKey[k].test(name)) return k;
+  const desc = String(item.description || '');
+  for (const k of NAME_ORDER) if (byKey[k].test(desc)) return k;
+  return 'overig';
 }
 export const categoryName = (k) => (CATEGORIES.find((c) => c[0] === k) || [k, 'Overig'])[1];
+
+// ---------- Weergave voorraad: soort (zonder maat) + variant (werklast of lengte) ----------
+const numNl = (v) => Number(v).toLocaleString('nl-NL', { maximumFractionDigits: 3 });
+export function soortParts(item) {
+  const full = String(item.soort || item.description || 'Zonder omschrijving').trim();
+  const p = parseSoort(full);
+  let base = p.naam || full, variant = null, sortVal = Infinity;
+  if (p.t != null) { variant = fmtT(p.t); sortVal = p.t; }
+  else {
+    const m = base.match(/,?\s*(\d+(?:[.,]\d+)?)\s*(m|meter)\s*$/i);
+    if (m) { const v = Number(m[1].replace(',', '.')); variant = numNl(v) + ' m'; sortVal = 1000 + v; base = base.slice(0, m.index).trim(); }
+  }
+  base = base.replace(/[,\s]+$/, '');
+  const key = base.toLowerCase().replace(/[.,;:()]/g, ' ').replace(/\bschijfs\b/g, 'schijf').replace(/\s+/g, ' ').trim();
+  return { key, base, variant: variant || 'zonder WLL', sortVal };
+}
+
+// Familie = eerste woord van de soortnaam (bij een algemeen bijvoeglijk woord of getal: eerste twee woorden).
+// "Kettingleng met klephaak" en "Kettingleng, haak/klephaak" -> familie "kettingleng".
+const GENERIC_FIRST = new Set(['eindloze', 'dubbele', 'draaibare', 'enkele', 'losse', 'hws', 'c15n', 'vlbg', 'yale', 'frimeda', 'verstelbare', 'verstelbaar', 'gesloten', 'open']);
+export function familyOf(base) {
+  const w = String(base || '').replace(/[,()/]/g, ' ').split(/\s+/).filter(Boolean);
+  const n = w.length > 1 && (GENERIC_FIRST.has(w[0].toLowerCase()) || /^\d+$/.test(w[0])) ? 2 : 1;
+  return w.slice(0, n).join(' ').toLowerCase().replace(/schijfs\b/g, 'schijf');
+}
+// Gemeenschappelijk begin (in woorden) van een lijst namen, voor de kaarttitel
+export function commonPrefix(names) {
+  const split = names.map((n) => String(n).replace(/,/g, ' ').split(/\s+/).filter(Boolean));
+  const out = [];
+  for (let i = 0; i < split[0].length; i++) {
+    const w = split[0][i].toLowerCase().replace(/schijfs$/, 'schijf');
+    if (split.every((x) => (x[i] || '').toLowerCase().replace(/schijfs$/, 'schijf') === w)) out.push(split[0][i]); else break;
+  }
+  return out.join(' ');
+}
