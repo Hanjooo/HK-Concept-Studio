@@ -1,7 +1,7 @@
 // Verbinding tussen het grote scherm en de telefoons.
-// Berichten zijn versleuteld met de sleutel uit de QR-code en lopen via twee openbare doorgeefservers.
+// Berichten zijn versleuteld met de sleutel uit de QR-code en lopen via drie openbare doorgeefservers.
 {
-const HOSTS = self.VQ_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const HOSTS = self.VQ_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
 self.rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 self.Net = function (room, key, sub, onmsg, onstat) {
   const raw = Uint8Array.from(key.match(/../g), h => parseInt(h, 16));

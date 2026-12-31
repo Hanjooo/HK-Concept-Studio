@@ -18,7 +18,7 @@ footer{display:flex;gap:10px;padding:12px 18px max(14px,env(safe-area-inset-bott
 #off{background:#fac775;color:#412402;text-align:center;font-weight:800;padding:8px}[hidden]{display:none!important}
 </style></head><body>
 <div id="off" role="status">Verbinding maken...</div><header hidden></header><main><h1>Even wachten op het grote scherm</h1></main><footer></footer>
-<script src="mqtt.min.js"></script><script src="net.js"></script><script>
+<script src="mqtt.min.js"></script><script src="net.js?2"></script><script>
 {
 const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const h=location.hash.slice(1),room=h.slice(0,16),key=h.slice(16,48);

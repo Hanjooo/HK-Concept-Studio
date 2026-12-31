@@ -57,7 +57,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px;min-height:0;p
 </style></head><body>
 <div id="bg"></div><main id="stage" aria-live="polite"></main>
 <footer><button id="prev" aria-label="Vorige">Terug</button><div id="chips"></div><button id="snd" aria-pressed="true">Geluid aan</button><button id="full">Volledig scherm</button><button id="next" class="go">Verder</button><div id="edit" hidden></div></footer>
-<script src="art.js"></script><script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="net.js"></script>
+<script src="art.js"></script><script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="net.js?2"></script>
 <script>
 {
 const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
