@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>De grote vier-quiz</title>
+<meta name="claude:search" content="Een pubquiz als tv-show voor vier spelers, bediend vanaf een laptop. Zes rondes met emoji's, dit of dat, neuriën, schatten, bluffen en een finale, plus timer, scores, jokers en een draaiend rad. Diep paars podium met vrolijke dieren in de kleur van elke speler.">
+<meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Lilita+One&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#26215c;--ink:#fff8ea;--soft:#cecbf6;--panel:#3c3489;--hot:#ff5d5d;--gold:#fac775}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:clamp(16px,1.5vw,24px)/1.45 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+#bg{position:absolute;inset:0;z-index:-1;background:center bottom/cover;opacity:.34;transition:opacity .6s}.show #bg{opacity:.8}
+h1,h2,.big{font-family:"Lilita One",Figtree,sans-serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,6.2vw,104px)}h2{font-size:clamp(28px,4.4vw,72px)}p{margin:0}
+button,input,.file{font:inherit;font-weight:600;color:var(--ink);background:var(--panel);border:2px solid transparent;border-radius:12px;padding:.5em .95em;min-height:44px;cursor:pointer}
+input{background:#fff8ea;color:#26215c;cursor:text;width:100%}
+button:hover,.file:hover{background:#534ab7}button:focus-visible,input:focus-visible,.file:focus-within{outline:4px solid #fff;outline-offset:2px}
+button.go{background:var(--hot);color:#26080a;font-weight:800}button.go:hover{background:#ff7d7d}
+svg,img{display:block;max-width:100%}
+#stage{flex:1;overflow:auto;display:flex;padding:clamp(14px,2.4vw,44px)}
+.sc{margin:auto;width:100%;max-width:1500px;display:flex;flex-direction:column;align-items:center;gap:clamp(12px,1.9vw,34px);text-align:center}
+.soft{color:var(--soft)}.show .sc>*:not(.four,.card,.row,.bars){text-shadow:0 2px 12px #1a1644,0 0 4px #1a1644}.show .soft{color:#fff8ea}.show .who button{opacity:1}.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}
+.pic svg,.pic img{width:100%;height:100%;object-fit:contain}
+.p0{--c:#9fe1cb;--d:#04342c}.p1{--c:#f4c0d1;--d:#4b1528}.p2{--c:#fac775;--d:#412402}.p3{--c:#b5d4f4;--d:#042c53}
+.enter>*{animation:up .5s both}.enter>*:nth-child(2){animation-delay:.12s}.enter>*:nth-child(3){animation-delay:.24s}.enter>*:nth-child(n+4){animation-delay:.36s}
+@keyframes up{from{opacity:0;transform:translateY(30px)}}@keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.12)}}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.4vw,24px);width:100%}
+.card{background:var(--c);color:var(--d);border-radius:18px;padding:clamp(8px,1.2vw,20px);display:grid;gap:8px;justify-items:center;align-content:start;font-weight:600}
+.card .pic{width:min(100%,21vh);aspect-ratio:1}.card input{min-height:44px;padding:.35em .6em;border-color:var(--d)}
+.card b{font:400 1.5em/1 "Lilita One",sans-serif}
+.card .nm{font:400 1.6em/1.1 "Lilita One",sans-serif;text-align:center;background:none;color:var(--d);border-color:transparent;padding:.1em}.card .nm:hover{border-color:var(--d)}
+.card .mz{gap:6px}.card .mz>*{font-size:clamp(14px,1.05vw,18px);color:var(--ink);padding:.4em .7em;display:flex;align-items:center}.card .at{display:flex;gap:8px;align-items:center;font-size:15px}.card .at input{width:4.5em}
+.who button{background:var(--c);color:var(--d);font-weight:800;opacity:.68;font-size:1.1em}.who button[aria-pressed=true]{opacity:1;border-color:#fff;box-shadow:0 0 0 3px #fff}.who button:hover{background:var(--c);opacity:.85}
+.emo{font-size:clamp(52px,12vw,210px);line-height:1.15}
+.ans{background:var(--gold);color:#412402;border-radius:18px;padding:.35em .8em;font:400 clamp(28px,4.6vw,76px)/1.1 "Lilita One",sans-serif;animation:pop .5s both}
+.ab{display:grid;grid-template-columns:1fr auto 1fr;gap:20px;align-items:center;width:100%}.ab>div{border-radius:22px;padding:clamp(20px,4vw,70px) clamp(12px,2vw,36px);font:400 clamp(22px,3.3vw,56px)/1.12 "Lilita One",sans-serif}
+#tm{font:400 1.7em/1 "Lilita One",sans-serif;min-width:2.2em;font-variant-numeric:tabular-nums}#tm.low{color:var(--hot)}
+.split{display:grid;grid-template-columns:minmax(0,42vh) minmax(0,1fr);gap:clamp(18px,4vw,70px);align-items:center;text-align:left;width:100%;max-width:1200px}
+.list{display:grid;gap:10px;width:100%;max-width:1200px;text-align:left}.list>div{background:var(--panel);border-radius:14px;padding:.45em .8em}.list .ok{background:var(--gold);color:#412402}
+.line{position:relative;width:100%;max-width:1200px;margin-top:2.6em}.line .r{position:relative;height:clamp(36px,6.4vh,66px);border-top:2px solid #534ab7}
+.line .r span{position:absolute;top:50%;transform:translateY(-50%);background:var(--c);color:var(--d);border-radius:99px;padding:.15em .7em;font-weight:800;white-space:nowrap}
+.line .tr{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--hot)}.line .tr b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:400 1.8em/1.2 "Lilita One",sans-serif;white-space:nowrap}
+.bars{display:grid;gap:12px;width:100%;max-width:1100px}.bars>div{display:grid;grid-template-columns:2.6em 4em 1fr 2em auto;gap:12px;align-items:center;font-weight:800;text-align:left;font-size:1.25em}.bars i{display:block;height:clamp(30px,5.6vh,60px);background:var(--c);border-radius:10px;transform-origin:left;animation:gr 1s both}@keyframes gr{from{transform:scaleX(0)}}
+.bars .pic{height:2.6em}.bars small{width:2.6em;color:var(--gold)}.show .bars{background:#1a1644cc;border-radius:20px;padding:16px 20px}.hero{position:relative;margin-top:5vh;animation:pop .7s .2s both}.crown{position:absolute;width:38%;left:31%;bottom:93%;z-index:1;animation:drop .6s 1s both}@keyframes drop{from{transform:translateY(-40vh) rotate(-30deg);opacity:0}}.lead{max-width:1400px;grid-template-columns:minmax(0,52vh) minmax(0,1fr)}
+.win{position:relative;width:38vh;margin:auto}.win>.pic{z-index:1}.win>.pic{position:absolute;width:52%;right:-34%;bottom:-4%}.wrow{display:grid;grid-template-columns:28vh auto 28vh;gap:3vw;align-items:center;justify-content:center}
+.st span{background:#1a1644;border:2px solid var(--c);color:var(--c);border-radius:99px;padding:.2em .8em;font-weight:600}.st .in{background:var(--c);color:var(--d);font-weight:800}
+.qr{background:#fff;border-radius:22px;padding:10px;width:min(52vh,100%);margin:auto}.qr svg{width:100%;height:auto}.tl{display:grid;gap:10px}.tl>div{display:grid;grid-template-columns:3em 1fr auto;gap:14px;align-items:center;background:#1a1644cc;border-radius:16px;padding:6px 18px;color:var(--c)}.tl .in{background:var(--c);color:var(--d)}.tl>div{text-shadow:none}.tl .pic{height:3em}.tl b{font:400 1.5em/1 "Lilita One",sans-serif}[hidden]{display:none!important}
+.wh{position:relative;width:min(43vh,82vw);aspect-ratio:1}.wh::before{content:"";position:absolute;z-index:1;left:50%;top:-12px;margin-left:-18px;border:18px solid transparent;border-top:34px solid #fff}#wheel{transition:transform 4.2s cubic-bezier(.12,.7,.1,1)}
+footer{display:flex;gap:10px;align-items:center;padding:10px clamp(10px,2vw,28px);background:#1a1644;position:relative}
+#chips{flex:1;display:flex;gap:8px;justify-content:center}#chips button{background:var(--c);color:var(--d);padding:.2em .8em}
+#edit{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#1a1644;border-radius:16px 16px 0 0;padding:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;align-items:center;width:max-content;max-width:100%}
+#edit[hidden]{display:none}.err{color:#ffb3b3;font-weight:600}.err:empty{display:none}.tight{gap:clamp(8px,1.4vh,18px)}.tight h1{font-size:clamp(30px,6vh,64px)}.tight .list{gap:6px}.tight .list>div{padding:.25em .8em}.tight .card{padding:8px;gap:4px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;width:100%}.slot{display:grid;gap:6px;background:var(--panel);border-radius:14px;padding:10px;font-size:16px;cursor:pointer;min-height:0}.slot .pic{height:110px}.slot.has{outline:3px solid #9fe1cb}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
+.cf{position:absolute;top:-20px;width:12px;height:20px;animation:fall linear both;pointer-events:none}@keyframes fall{to{transform:translateY(110vh) rotate(900deg)}}
+@media(max-width:760px){.four.wrap{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr;text-align:center}.split .pic{width:150px;margin:auto}.ab{gap:8px}.wrow{grid-template-columns:1fr}.wrow .pic,.wrow>span{display:none}.lead{grid-template-columns:1fr}.lead .pic{margin:0;width:auto}.bars>div{grid-template-columns:2em 3.4em 1fr 1.6em auto;gap:6px;font-size:1em}footer{flex-wrap:wrap}#chips{order:-1;flex:1 0 100%;gap:4px}#chips button{padding:.2em .4em;flex:1;font-size:14px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.cf{display:none}}
+</style></head><body>
+<div id="bg"></div><main id="stage" aria-live="polite"></main>
+<footer><button id="prev" aria-label="Vorige">Terug</button><div id="chips"></div><button id="snd" aria-pressed="true">Geluid aan</button><button id="full">Volledig scherm</button><button id="next" class="go">Verder</button><div id="edit" hidden></div></footer>
+<script src="art.js"></script><script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="net.js"></script>
+<script>
+{
+const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ROUNDS=[
+ ['Emoji-ronde','Welke film, serie of Nederlandse hit zie je in de emoji’s?','Schrijf je antwoord op. Goed is 1 punt.'],
+ ['Dit of dat','Eén speler kiest in het geheim. De rest voorspelt de keuze.','Goed voorspeld is 1 punt. Heeft niemand het goed, dan krijgt de kiezer 2 punten.'],
+ ['De neurieronde','Neurie een bekend nummer, zonder woorden. Wie roept als eerste de titel?','De rader krijgt 2 punten, de neuriër 1.'],
+ ['Wie zit het dichtst bij?','Niemand weet dit precies, dus gokken maar.','Dichtstbij is 3 punten, daarna 1 punt. Precies goed is 5 punten.'],
+ ['De blufronde','Verzin een geloofwaardige betekenis bij een raar woord en herken zelf de echte.','De echte vinden is 3 punten. Elke speler die in jouw verzinsel trapt is 2 punten.'],
+ ['Alles of niets','Eén vraag. Jij bepaalt hoeveel punten je durft in te zetten.','Goed: je inzet erbij. Fout: je inzet eraf.']];
+const EMO=[['🚢🧊💔','Film','Titanic'],['👨‍🌾🔍👩','Tv-programma','Boer zoekt Vrouw'],['🎈🏠👴','Film','Up'],['🦑🎮💰','Serie','Squid Game'],['🩸💦😭','Nederlandse hit','Bloed, zweet en tranen'],['🐀👨‍🍳🇫🇷','Film','Ratatouille'],['🐉⚔️👑','Serie','Game of Thrones'],['🤫💃','Nederlandse hit','Stiekem gedanst']];
+const DIT=[['Nooit meer kaas','Nooit meer chocola'],['Een week kamperen in de bergen','Een week all-inclusive aan het strand'],['Altijd tien minuten te vroeg','Altijd tien minuten te laat'],['Een avond karaoke','Een avond bordspellen'],['Naar het verleden reizen','Naar de toekomst reizen'],['Nooit meer muziek','Nooit meer series en films'],['Kunnen vliegen','Onzichtbaar kunnen zijn'],['Een week zonder telefoon','Een week zonder warm water']];
+const SONG=['Dancing Queen – ABBA','Het is een nacht – Guus Meeuwis','We Will Rock You – Queen','Last Christmas – Wham!','Billie Jean – Michael Jackson','Zij gelooft in mij – André Hazes','Sweet Caroline – Neil Diamond','Bohemian Rhapsody – Queen','Mamma Mia – ABBA','Happy – Pharrell Williams','Brabant – Guus Meeuwis','Shape of You – Ed Sheeran'];
+const DICHT=[['Hoeveel botten heeft een volwassen mens?',206,''],['Hoeveel meter hoog is de Burj Khalifa in Dubai?',828,' m'],['Hoe oud werd de oudste mens ooit, voor zover bewezen?',122,' jaar'],['Hoeveel stippen staan er in totaal op een gewone set van 28 dominostenen?',168,''],['In welk jaar was de eerste officiële Elfstedentocht?',1909,''],['Hoeveel seconden doet zonlicht erover om de aarde te bereiken?',499,' s']];
+const BLUF=[['Klabak','een politieagent'],['Gnuiven','binnenpretjes hebben'],['Kwispedoor','een bakje om in te spugen'],['Bombazijn','een stevige stof voor kleding']];
+const FIN={th:'De ruimte',q:'Op welke planeet duurt één draai om de eigen as langer dan één rondje om de zon?',a:'Venus'};
+const RAD=[['+2 punten','Twee punten cadeau.'],['Proost','Iedereen proost met elkaar en neemt een slok.'],['Steel 2','Je pikt twee punten van de koploper.'],['Accent','Praat de hele volgende ronde met een accent. De rest kiest welk.'],['Rest +1','Pech: alle anderen krijgen een punt.'],['Andere hand','Schrijf de hele volgende ronde met je andere hand.'],['Dubbel erbij','Je krijgt een extra dubbel-joker.'],['Dj','Jij bepaalt de muziek tot het volgende rad.']];
+const RC=['#5dcaa5','#ed93b1','#fac775','#85b7eb'];
+const N=['Hans','Lara','Spies','Boyd'],P4=[0,1,2,3];
+const L=[{t:'start'},{t:'regels'},...P4.map(p=>({t:'op',p}))];
+const add=(r,t,n)=>{L.push({t:'intro',r});for(let q=0;q<n;q++)L.push({t,r,q});if(r<5){L.push({t:'stand',r});L.push({t:r==3?'pauze':'rad',r})}};
+add(0,'emoji',8);add(1,'dit',8);add(2,'neurie',8);add(3,'dicht',6);add(4,'bluf',4);
+L.push({t:'intro',r:5},{t:'inzet'},{t:'fin'},{t:'podium'});
+L.forEach(s=>s.id=[s.t,s.r,s.q,s.p].join('_'));
+const TIT=['Hansje Pansje Kevertje','Italian Brainrot','Het extreme paard','MMMYEAHHH!'];const KEY='vierquiz1',fresh=()=>({i:0,names:[...N],song:[...TIT],fn:['','','',''],at:['','','',''],d:{},dbl:{},spy:[0,0,0,0],corr:[0,0,0,0],tb:null,mute:false,t2:1,k:2,room:rnd(8),key:rnd(16),join:[null,null,null,null],lt:{}});
+let S=fresh(),last=-1,left=0,tick=0,spin=0,err='',view='',peek=0;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const d=s=>S.d[s.id]??={};
+const near=(g,a)=>{const x=g.map(v=>Math.abs(v-a)),u=[...new Set(x)].sort((m,n)=>m-n);return x.map(v=>v==0?5:v==u[0]?3:v==u[1]?1:0)};
+function pts(s){const o=S.d[s.id],z=[0,0,0,0];if(!o)return z;
+ if(s.t=='emoji')return P4.map(p=>o.ok?.[p]?1:0);
+ if(s.t=='dit'){const h=s.q%4;return P4.map(p=>o.none?(p==h?2:0):p!=h&&o.ok?.[p]?1:0)}
+ if(s.t=='neurie'){if(o.g!=null){z[o.g]=2;z[s.q%4]=1}return z}
+ if(s.t=='dicht')return o.open?near(o.a,DICHT[s.q][1]):z;
+ if(s.t=='bluf'){if(o.open)P4.forEach(p=>{const c=o.order[o.v[p]];if(c==4)z[p]+=3;else if(c!=p)z[c]+=2});return z}
+ if(s.t=='rad')return o.pts||z;
+ if(s.t=='fin')return o.open?P4.map(p=>(o.ok?.[p]?1:-1)*(Math.max(0,+o.st?.[p]||0))):z;
+ return z}
+const tot=(skip,end=1e9)=>{const z=[...S.corr];L.forEach((s,i)=>{if(s.t==skip||i>=end)return;const x=pts(s);P4.forEach(p=>z[p]+=x[p]*(s.t!='rad'&&S.dbl[s.r]?.[p]?2:1))});return z};
+const jok=p=>1+L.filter(s=>s.t=='rad'&&S.d[s.id]?.res==6&&S.d[s.id].who==p).length-Object.values(S.dbl).filter(x=>x[p]).length;
+// geluid
+let ac;const audio=()=>{try{ac??=new (window.AudioContext||webkitAudioContext)();ac.resume()}catch{}};
+const beep=(f,at=0,len=.15,ty='triangle',v=.16)=>{if(!ac||S.mute)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)};
+const SFX={ding:()=>[659,880].forEach((f,i)=>beep(f,i*.09,.3)),fan:()=>[392,392,392,523,659,784].forEach((f,i)=>beep(f,[0,.12,.24,.36,.6,.84][i],.4,'sawtooth',.09)),low:()=>[220,165].forEach((f,i)=>beep(f,i*.18,.35,'sawtooth',.09)),tik:()=>beep(1100,0,.05,'square',.04),rol:()=>{for(let i=0;i<34;i++)beep(700+Math.random()*200,(i/34)**2*4,.04,'square',.05)}};
+// opkomstmuziek: eigen bestand, anders een ingebouwd deuntje
+const MUZ=['Hans','Lara','Spies','Boyd'].map(n=>`geluid/${n}.mp3`),AU=new Audio();let bus,muzT,wie=0;AU.onended=()=>{if(AU.duration<10)tune(wie);else{AU.currentTime=+S.at?.[wie]||0;AU.play().catch(()=>{})}};
+const TUNE=[{b:104,ty:'sawtooth',r:110,m:[0,-1,0,3,-1,5,3,-1,0,-1,0,3,-1,7,5,3],c:[0,0,-4,-2]},{b:122,ty:'square',r:147,m:[0,4,7,12,-1,7,9,7,4,-1,7,4,2,4,-1,7],c:[0,5,7,5]},{b:138,ty:'triangle',r:131,m:[0,-1,3,6,-1,5,3,-1,10,-1,7,6,5,-1,3,0],c:[0,0,3,-2]},{b:158,ty:'sawtooth',r:165,m:[12,12,10,12,-1,8,7,-1,8,8,7,8,5,7,3,-1],c:[0,-4,-2,0]}];
+function tune(p){if(!ac)return;const z=TUNE[p],e=30/z.b,t0=ac.currentTime+.08;bus=ac.createGain();bus.gain.value=.9;bus.connect(ac.destination);
+ const n=(f,at,l,ty,v,f2)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=ty;o.frequency.setValueAtTime(f,t0+at);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+at+l);g.gain.setValueAtTime(v,t0+at);g.gain.exponentialRampToValueAtTime(.001,t0+at+l);o.connect(g).connect(bus);o.start(t0+at);o.stop(t0+at+l)};
+ for(let k=0;k<128;k++){const c=z.c[(k>>3)%4],at=k*e,m=z.m[k%16];if(k%2==0)n(150,at,.18,'sine',.5,42);else n(6500,at,.04,'square',.03);if(k%4==2){n(210,at,.12,'triangle',.3,90);n(3100,at,.09,'square',.04)}n(z.r/2*2**(c/12),at,e*.9,'triangle',.3);if(k>=16&&m>=0)n(z.r*2*2**((m+c)/12),at,e*1.3,z.ty,.09)}}
+const stopM=()=>{clearInterval(muzT);if(bus){const b=bus;bus=null;b.gain.setTargetAtTime(0,ac.currentTime,.12);setTimeout(()=>b.disconnect(),900)}if(!AU.paused){muzT=setInterval(()=>{AU.volume=Math.max(0,AU.volume-.1);if(AU.volume<=.01){clearInterval(muzT);AU.pause()}},45)}};
+function playM(p){if(bus){bus.disconnect();bus=null}clearInterval(muzT);AU.pause();wie=p;if(S.mute)return;if(MUZ[p]){AU.src=MUZ[p]+'#t='+(+S.at?.[p]||0);AU.volume=1;AU.play().catch(()=>tune(p))}else tune(p)}
+const putM=(p,b)=>{if(MUZ[p])URL.revokeObjectURL(MUZ[p]);MUZ[p]=URL.createObjectURL(b)};
+async function addM(p,f){const a=new Audio(),u=URL.createObjectURL(f);await new Promise((y,n)=>{a.onloadedmetadata=y;a.onerror=n;a.src=u});URL.revokeObjectURL(u);putM(p,f);S.fn[p]=f.name;S.at[p]='';if(!S.song[p]&&!N.some(n=>f.name.toLowerCase().startsWith(n.toLowerCase())))S.song[p]=f.name.replace(/\.\w+$/,'').slice(0,50);try{const x=await db();x.transaction('img','readwrite').objectStore('img').put(f,'muz'+p)}catch{err='De muziek werkt nu, maar wordt niet onthouden als je de pagina sluit.'}}
+// afbeeldingen
+const KEYS=Object.keys(ART),IMG=Object.fromEntries(KEYS.map(k=>[k,`img/${k}.webp`])),LBL={achtergrond:'Achtergrond',beker:'Beker',...Object.fromEntries(ROUNDS.map((r,i)=>['ronde'+(i+1),r[0]]))};
+const pic=k=>`<div class="pic">${IMG[k]?`<img src="${IMG[k]}" alt="">`:ART[k]}</div>`;
+const db=()=>new Promise((y,n)=>{const r=indexedDB.open('vierquiz',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});
+const setBg=()=>{$('#bg').style.backgroundImage=`url("${IMG.achtergrond||'data:image/svg+xml,'+encodeURIComponent(ART.achtergrond.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" preserveAspectRatio="none" '))}")`};
+const put=(k,b)=>{if(IMG[k])URL.revokeObjectURL(IMG[k]);IMG[k]=URL.createObjectURL(b);setBg()};
+async function addImg(k,f){const u=URL.createObjectURL(f),im=new Image;im.src=u;await im.decode();const z=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*z;c.height=im.height*z;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+ const b=await new Promise(y=>c.toBlob(y,'image/webp',.88));put(k,b);try{const x=await db();x.transaction('img','readwrite').objectStore('img').put(b,k)}catch{err='De afbeelding werkt nu, maar kon niet worden onthouden.'}}
+async function loadImg(){try{const x=await db(),o=x.transaction('img').objectStore('img');await Promise.all(KEYS.map(k=>new Promise(y=>{const r=o.get(k);r.onsuccess=()=>{if(r.result)put(k,r.result);y()};r.onerror=y})).concat(P4.map(p=>new Promise(y=>{const r=o.get('muz'+p);r.onsuccess=()=>{if(r.result)putM(p,r.result);y()};r.onerror=y}))));if(!document.activeElement?.matches('input'))render()}catch{}}
+// bouwstenen
+const nm=p=>esc(S.names[p]),who=(on,skip=-1,o=null)=>`<div class="row who">${P4.filter(p=>p!=skip).map(p=>`<button class="p${p}" data-a="who" data-v="${p}" aria-pressed="${!!on(p)}">${nm(p)}${o?said(o,p):''}</button>`).join('')}</div>`;
+const timer=n=>`<div class="row"><button data-a="time" data-v="${n}">Start ${n} seconden</button><span id="tm" aria-live="off"></span></div>`;
+const reveal=t=>`<button class="go" data-a="open" data-main>${t}</button>`;
+const top1=()=>{const t=tot(),m=Math.max(...t);return P4.filter(p=>t[p]==m)};
+const CROWN='<svg class="crown" viewBox="0 0 120 80" aria-hidden="true"><path d="M8 70L2 18l30 22L60 4l28 36 30-22-6 52z" fill="#fac775"/><path d="M8 70l-1-12h106l-1 12z" fill="#ef9f27"/><circle cx="60" cy="46" r="7" fill="#ff5d5d"/><circle cx="30" cy="50" r="5" fill="#5dcaa5"/><circle cx="90" cy="50" r="5" fill="#85b7eb"/></svg>';
+const hero=(p,w)=>`<div class="hero" style="width:${w}">${CROWN}${pic('speler'+(p+1))}</div>`;
+const bars=(old)=>{const rk=z=>P4.map(p=>P4.filter(q=>z[q]>z[p]).length),t=tot(),o=old&&rk(old),nw=rk(t),m=Math.max(1,...t);return`<div class="bars">${[...P4].sort((a,b)=>t[b]-t[a]).map((p,n)=>`<div class="p${p}">${pic('speler'+(p+1))}<span>${nm(p)}</span><i style="width:${Math.max(2,t[p]/m*100)}%;animation-delay:${(3-n)*.3}s"></i><span>${t[p]}</span>${old?`<small>${o[p]>nw[p]?'▲ '+(o[p]-nw[p]):o[p]<nw[p]?'▼ '+(nw[p]-o[p]):''}</small>`:''}</div>`).join('')}</div>`};
+const wheel=()=>`<svg id="wheel" viewBox="-100 -100 200 200" aria-label="Rad met acht vakken">${RAD.map((r,k)=>{const a=(k*45-90)*Math.PI/180,b=a+Math.PI/4;return`<path d="M0 0L${98*Math.cos(a)} ${98*Math.sin(a)}A98 98 0 0 1 ${98*Math.cos(b)} ${98*Math.sin(b)}z" fill="${RC[k%4]}" stroke="#26215c" stroke-width="2"/><text transform="rotate(${k*45-67.5})" x="58" y="4" text-anchor="middle" font-size="11" font-weight="800" fill="#26215c">${r[0]}</text>`}).join('')}<circle r="14" fill="#fff8ea"/></svg>`;
+const tl=()=>P4.every(p=>S.join[p]),J=p=>!!S.join[p],anyJ=()=>P4.some(J);
+const has=(o,p)=>o.ph?.[p]!=null&&o.ph[p]!=='';
+const stat=(o,ps=P4)=>{const q=ps.filter(J);return q.length?`<div class="row st">${q.map(p=>`<span class="p${p} ${has(o,p)?'in':''}">${nm(p)} ${has(o,p)?'is klaar':'denkt na'}</span>`).join('')}</div>`:''};
+const said=(o,p)=>J(p)&&has(o,p)?`: ${esc(o.ph[p])}`:'';
+const nrm=x=>String(x??'').toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g,' ').replace(/\b(the|de|het|een|a)\b/g,' ').replace(/\s+/g,'');
+const lev=(a,b)=>{let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(r[j]+1,n[j-1]+1,r[j-1]+(a[i-1]!=b[j-1]));r=n}return r[b.length]};
+const same=(a,b)=>{a=nrm(a);b=nrm(b);return!!a&&lev(a,b)<=(b.length<4?0:Math.max(1,Math.floor(b.length*.22)))};
+const joinUrl=()=>new URL('speel.html',location.href.split('#')[0]).href+'#'+S.room+S.key;
+const qr=()=>{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return q.createSvgTag({cellSize:4,margin:12,scalable:true})};
+const V={
+start:()=>view=='tel'?`<h2>Pak je telefoon en scan</h2><div class="split lead"><div class="qr">${qr()}</div><div class="tl">${P4.map(p=>`<div class="p${p} ${J(p)?'in':''}">${pic('speler'+(p+1))}<b>${nm(p)}</b><span>${J(p)?'doet mee':'nog niet'}</span></div>`).join('')}<p class="soft" id="net"></p></div></div><div class="row"><button class="go" data-a="next" data-main>Start de show</button><button data-a="view" data-v="">Naar het startscherm</button></div>`:view=='img'?`<h2>Afbeeldingen wijzigen</h2><p class="soft">Kies ze allemaal tegelijk als de bestandsnamen kloppen, of klik op één vakje.</p><div class="row"><label class="file">Kies meerdere bestanden<input type="file" id="many" accept="image/*" multiple></label><button class="go" data-a="view" data-v="">Klaar</button></div><p class="err">${err}</p><div class="slots">${KEYS.map(k=>`<label class="slot ${IMG[k]?'has':''}">${pic(k)}<b>${LBL[k]||nm(k.slice(-1)-1)}</b><span class="soft">${k}.png</span><input type="file" id="f_${k}" data-k="${k}" accept="image/*"></label>`).join('')}</div>`
+ :view=='snd'?`<h2>Geluiden bij de opkomst</h2><div class="four wrap">${P4.map(p=>`<div class="card p${p}">${pic('speler'+(p+1))}<b>${nm(p)}</b><div class="row mz"><label class="file">Ander geluid<input type="file" id="m${p}" data-m="${p}" accept="audio/*,.mp3,.m4a,.wav" aria-label="Muziekbestand voor ${nm(p)}"></label><button data-a="test" data-v="${p}">Luister</button></div>${S.fn[p]?`<label class="at">Begin bij seconde <input id="t${p}" data-t="${p}" inputmode="numeric" placeholder="0" value="${esc(S.at[p])}"></label>`:''}</div>`).join('')}</div><p class="err">${err}</p><button class="go" data-a="view" data-v="">Klaar</button>`
+ :`<h1>De grote vier-quiz</h1><div class="four wrap">${P4.map(p=>`<div class="card p${p}">${pic('speler'+(p+1))}<input id="n${p}" class="nm" data-n="${p}" maxlength="14" aria-label="Naam speler ${p+1}" value="${nm(p)}"></div>`).join('')}</div><p class="err">${err}</p><div class="row"><button class="go" data-a="next" data-main>Start de show</button><button data-a="view" data-v="tel">Meedoen met telefoon</button><button data-a="view" data-v="img">Afbeeldingen wijzigen</button><button data-a="view" data-v="snd">Geluiden testen</button><button data-a="reset">Opnieuw beginnen</button></div>`,
+regels:()=>`<h2>Zo werkt het</h2><div class="list"><div>${tl()?'Antwoorden geef je op je telefoon. Je kunt ze veranderen tot het antwoord in beeld komt.':'Pak allemaal pen en papier. Antwoorden schrijf je op en laat je tegelijk zien.'}</div><div><b>Dubbel-joker:</b> zet hem in vóór een ronde en al je punten in die ronde tellen dubbel.</div><div><b>Spiek-joker:</b> één keer per avond moet iemand naar keuze jou zijn antwoord laten zien. Alleen in ronde 1 en 4.</div><div>Na bijna elke ronde draait de laagste speler aan het rad.</div><div>In de finale kan alles nog omslaan.</div></div>`,
+op:s=>`<p class="soft">Kandidaat ${s.p+1} van 4</p><div class="card p${s.p}" style="padding:2vw 5vw">${pic('speler'+(s.p+1)).replace('class="pic"','class="pic" style="width:46vh"')}<h1>${nm(s.p)}</h1></div>`,
+intro:s=>{const[r,u,w]=ROUNDS[s.r];return`<div class="split">${pic('ronde'+(s.r+1))}<div style="display:grid;gap:.6em"><p class="soft">${s.r==5?'Finale':'Ronde '+(s.r+1)}</p><h1>${r}</h1><p>${u}</p><p class="soft">${w}</p></div></div>${s.r<5?`<p>Wie zet zijn dubbel-joker in?</p><div class="row who">${P4.map(p=>{const on=S.dbl[s.r]?.[p];return on||jok(p)>0?`<button class="p${p}" data-a="dbl" data-v="${p}" aria-pressed="${!!on}">${nm(p)}${on?' speelt dubbel':''}</button>`:''}).join('')||'<span class="soft">Alle jokers zijn op</span>'}</div>`:''}`},
+emoji:s=>{const o=d(s),e=EMO[s.q];return`<p class="soft">${e[1]}, vraag ${s.q+1} van 8</p><div class="emo">${e[0]}</div>${o.open?`<div class="ans">${e[2]}</div><p>Wie had het goed?</p>${who(p=>o.ok?.[p],-1,o)}`:timer(30)+stat(o)+reveal('Toon antwoord')}`},
+dit:s=>{const o=d(s),h=s.q%4,e=DIT[s.q];return`<h2 class="p${h}" style="color:var(--c)">${nm(h)} kiest</h2><div class="ab"><div style="background:#ff5d5d;color:#26080a">${e[0]}</div><span class="big">of</span><div style="background:#85b7eb;color:#042c53">${e[1]}</div></div>${o.open?`<p>${has(o,h)&&J(h)?`${nm(h)} koos: <b>${e[o.ph[h]]}</b>. Wie had het goed?`:`${nm(h)} laat de keuze zien. Wie had het goed?`}</p>${who(p=>o.ok?.[p],h,{ph:P4.map(p=>o.ph?.[p]==null?null:e[o.ph[p]])})}<button data-a="none" aria-pressed="${!!o.none}" ${o.none?'class="go"':''}>Niemand goed: 2 punten voor ${nm(h)}</button>`:`<p>${nm(h)} maakt de eigen keuze, de rest voorspelt die.</p>${timer(20)}${stat(o)}${reveal('Iedereen is klaar')}`}`},
+neurie:s=>{const o=d(s),h=s.q%4,t=SONG[o.s??s.q];return`<h2 class="p${h}" style="color:var(--c)">${nm(h)} neuriet</h2>${o.open?`<div class="ans">${t}</div><p>Wie riep het als eerste?</p>${who(p=>o.g===p,h)}<p class="soft">Niemand? Ga dan gewoon verder.</p>`:`${J(h)?`<p>De titel staat op de telefoon van ${nm(h)}. De rest drukt op de buzzer.</p>${o.bz?.length?`<div class="ans p${o.bz[0]}" style="background:var(--c);color:var(--d)">${nm(o.bz[0])} was eerst!</div><p>Zeg de titel hardop.</p><button data-a="wrong">Fout, verder raden</button>`:''}`:`<p>${nm(h)} loopt naar de laptop. <b>De rest draait zich om!</b></p>`}<div class="row" ${J(h)?'hidden':''}><button data-a="peek">Toon titel 5 seconden</button><button data-a="swap">Ken ik niet, ander nummer</button></div><p id="peek" ${J(h)?'hidden':''} style="min-height:1.5em;font-size:18px">${peek?t:''}</p>${timer(45)}${reveal('Klaar, toon titel')}`}`},
+dicht:s=>{const o=d(s),e=DICHT[s.q];o.a??=['','','',''];let b;if(o.open){const a=[...o.a,e[1]],mn=Math.min(...a),mx=Math.max(...a),x=v=>mx==mn?50:6+(v-mn)/(mx-mn)*88,z=near(o.a,e[1]);b=`<div class="line">${P4.map(p=>{const q=x(o.a[p]);return`<div class="r p${p}"><span style="${q>55?'right:'+(100-q):'left:'+q}%">${nm(p)} ${o.a[p]}${z[p]?`, +${z[p]}`:''}</span></div>`}).join('')}<div class="tr" style="left:${x(e[1])}%"><b>${e[1]}${e[2]}</b></div></div>`}else b=`<p class="soft">${tl()?'Typ je gok op je telefoon.':'Schrijf je gok op. Laat ze tegelijk zien en vul ze daarna hier in.'}</p>${timer(30)}${stat(o)}<div class="four wrap">${P4.filter(p=>!J(p)).map(p=>`<label class="card p${p}"><b>${nm(p)}</b><input id="g${p}" data-g="${p}" inputmode="decimal" autocomplete="off" value="${esc(o.a[p])}"></label>`).join('')}</div><p class="err">${err}</p>${reveal('Onthul het antwoord')}`;return`<p class="soft">Vraag ${s.q+1} van 6</p><h2>${e[0]}</h2>${b}`},
+bluf:s=>{const o=d(s),[w,real]=BLUF[s.q];o.f??=[];const h=`<p class="soft">Woord ${s.q+1} van 4</p><h1>${w}</h1>`;
+ if(tl()&&!o.f.length)return h+`<h2>Verzin een betekenis op je telefoon</h2><p class="soft">Begin met een kleine letter, zoals in een woordenboek.</p>${timer(90)}${stat(o)}`;
+ if(o.f.length<4){const p=(o.f.length+s.q)%4;return h+`<h2 class="p${p}" style="color:var(--c)">${nm(p)} typt</h2><p><b>De rest kijkt weg van het scherm.</b> Begin met een kleine letter, zoals in een woordenboek.</p><form id="bf" class="row" style="width:100%;max-width:640px;flex-wrap:nowrap"><input id="bi" maxlength="70" autocomplete="off" spellcheck="false" style="font-size:16px" aria-label="Jouw verzonnen betekenis" placeholder="Jouw verzonnen betekenis"><button class="go">Klaar</button></form><p class="err">${err}</p>`}
+ const tx=c=>c==4?real:o.f.find(x=>x.p==c).t;
+ return h+`<div class="list">${o.order.map((c,k)=>`<div class="${o.open&&c==4?'ok':''}"><b>${'ABCDE'[k]}.</b> ${esc(tx(c))}${o.open?`<b>${c==4?' (de echte)':' (van '+nm(c)+')'}</b>`:''}</div>`).join('')}</div>${o.open?`<p>${P4.map(p=>{const c=o.order[o.v[p]];return nm(p)+(c==4?' had het door':c==p?' koos het eigen verzinsel':' trapte in '+nm(c))}).join('. ')}.</p>`:`<p>${tl()?'Lees ze hardop voor en stem op je telefoon.':'Lees ze hardop voor. Schrijf je letter op en vul daarna alle stemmen in.'}</p>${stat(o)}<div class="four wrap">${P4.filter(p=>!J(p)).map(p=>`<div class="card p${p}"><b>${nm(p)}</b><div class="row" style="gap:5px">${P4.concat(4).map(k=>`<button data-a="vote" data-p="${p}" data-v="${k}" aria-pressed="${o.v[p]===k}" style="padding:.2em .6em;${o.v[p]===k?'background:#ff5d5d;color:#26080a':''}">${'ABCDE'[k]}</button>`).join('')}</div></div>`).join('')}</div><p class="err">${err}</p>${reveal('Onthul de waarheid')}`}`},
+stand:s=>{const a=top1(),start=L.findIndex(x=>x.t=='intro'&&x.r==s.r),b=bars(s.r?tot('',start):0);return`<p class="soft">Na ronde ${s.r+1}</p><h2>${a.length==4?'Iedereen staat gelijk!':a.length>1?a.map(nm).join(' en ')+' staan samen aan kop!':`<span class="p${a[0]}" style="color:var(--c)">${nm(a[0])}</span> staat aan kop!`}</h2><div class="split lead"><div class="row">${a.map(p=>hero(p,a.length>1?(a.length>2?'19vh':'24vh'):'38vh')).join('')}</div>${b}</div>`},
+rad:s=>{const o=d(s),t=tot(),w=o.who??t.indexOf(Math.min(...t));return`<h2><span class="p${w}" style="color:var(--c)">${nm(w)}</span> ${o.res==null?'mag aan het rad draaien':'draaide aan het rad'}</h2><div class="wrow">${pic('speler'+(w+1))}<div class="wh">${wheel()}</div><span></span></div>${o.res==null?`<button class="go" data-a="spin" data-v="${w}" data-main>Draai</button>`:`<div class="ans">${RAD[o.res][0]}</div><p>${RAD[o.res][1]}</p>`}`},
+pauze:()=>`<h1>Pauze</h1><div class="row">${P4.map(p=>`<div style="width:min(24vh,20vw)">${pic('speler'+(p+1))}</div>`).join('')}</div><p>Vul de glazen bij en pak wat te eten. Hierna komt de blufronde.</p>${timer(600).replace('600 seconden','10 minuten')}`,
+inzet:s=>{const t=tot('fin');return`<p class="soft">Het onderwerp van de finalevraag</p><h1>${FIN.th}</h1><p>Schrijf in het geheim je inzet op. Je mag maximaal dit inzetten:</p><div class="four wrap">${P4.map(p=>`<div class="card p${p}"><b>${nm(p)}</b><span class="big" style="font-size:3em">${Math.max(5,t[p])}</span></div>`).join('')}</div>${stat(d(s))}`},
+fin:s=>{const o=d(s),t=tot('fin');o.st??=['','','',''];return`<p class="soft">De finalevraag</p><h2>${FIN.q}</h2>${o.open?`<div class="ans">${FIN.a}</div><p>Vul de inzet in en klik op je naam als je het goed had.</p><div class="four wrap">${P4.map(p=>`<div class="card p${p}"><button data-a="who" data-v="${p}" aria-pressed="${!!o.ok?.[p]}" style="${o.ok?.[p]?'background:#0f6e56':''}">${nm(p)}: ${o.ok?.[p]?'goed':'fout'}</button>${J(p)&&has(o,p)?`<span>${esc(o.ph[p])}</span>`:''}<input id="z${p}" data-z="${p}" inputmode="numeric" autocomplete="off" aria-label="Inzet ${nm(p)}" placeholder="Inzet, max ${Math.max(5,t[p])}" value="${esc(o.st[p])}"></div>`).join('')}</div>`:timer(45)+stat(o)+reveal('Toon antwoord')}`},
+podium:s=>{const t=tot(),m=Math.max(...t),top=P4.filter(p=>t[p]==m);if(top.length>1&&!top.includes(S.tb))return`<h1>Gelijkspel!</h1><h2>Hoeveel landen zijn lid van de Verenigde Naties?</h2><p>${top.map(nm).join(' en ')} schrijven een getal op. Het dichtstbij wint.</p>${S.tbo?'':stat(d(s),top)}${S.tbo?`<div class="ans">193</div><p>Wie zat het dichtst bij?</p><div class="row who">${top.map(p=>`<button class="p${p}" data-a="tb" data-v="${p}" aria-pressed="true">${nm(p)}</button>`).join('')}</div>`:'<button class="go" data-a="tbo" data-main>Toon antwoord</button>'}`;const w=top.length>1?S.tb:top[0];return`<div class="split lead"><div class="win">${hero(w,'100%')}${pic('beker')}</div><div><p class="soft">De winnaar van de avond</p><h1 class="p${w}" style="color:var(--c)">${nm(w)}</h1>${bars().replace('class="bars"','class="bars" style="margin-top:3vh"')}</div></div><p>Wie onderaan staat, haalt de volgende ronde drankjes.</p>`}};
+const cur=()=>L[S.i];
+function confetti(){document.querySelectorAll('.cf').forEach(e=>e.remove());for(let i=0;i<70;i++){const e=document.createElement('i');e.className='cf';e.style.cssText=`left:${Math.random()*100}%;background:${['#9fe1cb','#f4c0d1','#fac775','#b5d4f4','#ff5d5d'][i%5]};animation-duration:${2.5+Math.random()*2.5}s;animation-delay:${Math.random()}s`;e.onanimationend=()=>e.remove();$('#stage').append(e)}}
+const showT=()=>{const e=$('#tm');if(e){e.textContent=left>0?(left>99?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):left):'';e.className=left<=5?'low':''}};
+const stopT=()=>{clearInterval(tick);tick=left=0};
+function render(){const fo=document.activeElement?.matches?.('#stage input')?[document.activeElement.id,document.activeElement.value]:0;const s=cur(),nw=last!=S.i;if(nw)stopT();last=S.i;
+ document.body.classList.toggle('show',['start','op','intro','podium','pauze','stand'].includes(s.t)&&(!view||view=='tel'));$('#stage').innerHTML=`<div class="sc ${nw?'enter':''} ${s.t=='bluf'?'tight':''}">${V[s.t](s)}</div>`;if(nw)$('#stage').scrollTop=0;
+ const t=tot();$('#chips').innerHTML=s.t=='start'?'':P4.map(p=>`<button class="p${p}" data-a="edit" data-v="${p}">${nm(p)} <b>${t[p]}</b></button>`).join('');
+ $('#prev').style.visibility=S.i?'':'hidden';$('#next').style.visibility=S.i&&S.i<L.length-1?'':'hidden';$('#snd').textContent=S.mute?'Geluid uit':'Geluid aan';$('#snd').setAttribute('aria-pressed',!S.mute);
+ showT();if(s.t=='rad'&&d(s).res!=null){$('#wheel').style.transition='none';$('#wheel').style.transform=`rotate(${-(d(s).res*45+22.5)}deg)`}
+ $('#bi')?.focus();if(fo&&!nw&&fo[0]){const e=document.getElementById(fo[0]);if(e&&e.type!='file'){e.value=fo[1];e.focus()}}save();netS();push()}
+// telefoons
+let net,lastJ='',seq=0,pt=0,live=0;
+const netS=()=>{const e=$('#net');if(e)e.textContent=live?'Verbinding staat klaar.':'Verbinding maken...'};
+const host=()=>P4.find(J)??-1;
+function ui(p){const s=cur(),o=S.d[s.id]||{},t=tot(),w=(h,b)=>({k:'wait',h,b}),v=o.ph?.[p];
+ const res=()=>{const n=pts(s)[p]*(S.dbl[s.r]?.[p]?2:1);return{k:'res',n,h:n>0?'Lekker bezig!':n<0?'Au...':'Helaas!'}};
+ if(s.t=='start')return w('Je doet mee!','Wacht tot de show begint.');
+ if(s.t=='regels')return w('Kijk naar het grote scherm','Daar staat hoe het werkt.');
+ if(s.t=='op')return s.p==p?w('Jij bent op!','Kom binnen als een ster.'):w(`Applaus voor ${S.names[s.p]}!`,'');
+ if(s.t=='intro')return s.r<5&&(S.dbl[s.r]?.[p]||jok(p)>0)?{k:'joker',h:ROUNDS[s.r][0],b:'Zet je dubbel-joker in, dan telt deze ronde dubbel.',v:!!S.dbl[s.r]?.[p]}:w(ROUNDS[s.r][0],ROUNDS[s.r][1]);
+ if(s.t=='emoji')return o.open?res():{k:'text',h:EMO[s.q][0],b:EMO[s.q][1],v};
+ if(s.t=='dit'){const h=s.q%4;return o.open?res():{k:'pick',h:h==p?'Wat kies jij?':`Wat kiest ${S.names[h]}?`,o:DIT[s.q],v}}
+ if(s.t=='neurie'){const h=s.q%4;if(o.open)return res();return h==p?{k:'title',h:'Neurie dit nummer',b:SONG[o.s??s.q]}:{k:'buzz',h:`${S.names[h]} neuriet`,v:o.bz?.includes(p)?(o.bz[0]==p?'Jij was eerst! Zeg de titel.':`${S.names[o.bz[0]]} was eerst`):o.bz?.length?`${S.names[o.bz[0]]} was eerst`:undefined,r:o.bn||0}}
+ if(s.t=='dicht')return o.open?res():{k:'num',h:DICHT[s.q][0],v};
+ if(s.t=='bluf'){if(o.open)return res();if(!tl())return w(BLUF[s.q][0],'Kijk naar het grote scherm.');if(!o.f?.length)return{k:'text',h:BLUF[s.q][0],b:'Verzin een geloofwaardige betekenis',v};return{k:'pick',h:'Welke is echt?',o:o.order.map((c,i)=>'ABCDE'[i]+'. '+(c==4?BLUF[s.q][1]:o.f.find(x=>x.p==c).t)),x:o.order.indexOf(p),v}}
+ if(s.t=='rad'){const l=o.who??t.indexOf(Math.min(...t));return l==p&&o.res==null?{k:'spin',h:'Jij mag draaien!'}:w(o.res!=null?RAD[o.res][0]:`${S.names[l]} mag draaien`,o.res!=null&&l==p?RAD[o.res][1]:'')}
+ if(s.t=='stand'){const a=top1();return w(a.includes(p)?'Jij staat aan kop!':`Plek ${1+P4.filter(q=>t[q]>t[p]).length}`,`${t[p]} punten`)}
+ if(s.t=='pauze')return w('Pauze','Vul je glas bij.');
+ if(s.t=='inzet')return{k:'num',h:'Hoeveel zet je in?',b:`Onderwerp: ${FIN.th}. Maximaal ${Math.max(5,t[p])}.`,m:Math.max(5,t[p]),v};
+ if(s.t=='fin')return o.open?res():{k:'text',h:FIN.q,v};
+ const a=top1();if(a.length>1&&!a.includes(S.tb))return a.includes(p)&&!S.tbo?{k:'num',h:'Hoeveel landen zijn lid van de Verenigde Naties?',v}:w('Gelijkspel!','Kijk naar het grote scherm.');
+ return(a.length>1?S.tb:a[0])==p?w('JIJ HEBT GEWONNEN!','Pak die beker.'):w(`Plek ${1+P4.filter(q=>t[q]>t[p]).length}`,'Volgend jaar beter.')}
+function push(){if(!net)return;clearTimeout(pt);pt=setTimeout(()=>{const s=cur(),m=$('[data-main]'),st={q:s.id,names:S.names,tot:tot(),join:S.join,ack:S.lt,u:P4.map(ui),host:host(),main:spin?null:m?.textContent||null,wrong:!!$('[data-a=wrong]'),end:S.i==L.length-1,spin},j=JSON.stringify(st);if(j==lastJ)return;lastJ=j;seq=Math.max(Date.now(),seq+1);net.send('tv',{n:seq,...st},true)},40)}
+function recv(m){const p=m.p,s=cur();if(!P4.includes(p)||typeof m.cid!='string'||!(m.t>(S.lt[m.cid]||0))){lastJ='';return push()}S.lt[m.cid]=m.t;
+ if(m.k=='join'){P4.forEach(q=>{if(S.join[q]==m.cid)S.join[q]=null});S.join[p]=m.cid;SFX.ding();if(spin){save();return push()}return render()}
+ if(m.k=='leave'){if(S.join[p]==m.cid)S.join[p]=null;if(spin){save();return push()}return render()}
+ if(S.join[p]!=m.cid||m.q!=s.id||spin){save();return push()}
+ const o=d(s),h=s.q%4;
+ if(m.k=='act'){if(m.v=='spin'&&s.t=='rad'&&o.res==null&&ui(p).k=='spin')$('[data-main]')?.click();else if(m.v=='swap'&&s.t=='neurie'&&h==p&&!o.open)A.swap();else if(p==host()){if(m.v=='main')$('[data-main]')?.click();else if(m.v=='next')go(1);else if(m.v=='wrong')$('[data-a=wrong]')?.click()}save();return push()}
+ if(m.k=='ans'){const z=ui(p);o.ph??=[];
+  if(z.k=='joker'){const v=!!m.v;if(v!=!!S.dbl[s.r]?.[p])(S.dbl[s.r]??={})[p]=v}
+  else if(z.k=='text'){o.ph[p]=String(m.v).trim().slice(0,80)}
+  else if(z.k=='num'){let v=num(m.v);if(!isNaN(v)){if(z.m!=null)v=Math.min(z.m,Math.max(0,Math.round(v)));o.ph[p]=v}}
+  else if(z.k=='pick'&&Number.isInteger(m.v)&&z.o[m.v]!=null&&m.v!==z.x)o.ph[p]=m.v;
+  else if(z.k=='buzz'&&!o.bz?.length){o.bz=[p];stopT();beep(880,0,.5,'square',.12);beep(660,.12,.5,'square',.12)}
+  if(s.t=='bluf'&&tl()&&!o.f?.length&&P4.every(q=>has(o,q))){o.f=P4.map(q=>({p:q,t:o.ph[q].replace(/\.$/,'')}));mix(o);o.ph=[];SFX.ding()}
+  render()}}
+const mix=o=>{o.order=[0,1,2,3,4];for(let i=4;i;i--){const j=Math.floor(Math.random()*(i+1));[o.order[i],o.order[j]]=[o.order[j],o.order[i]]}o.v=[]};
+function go(n){if(spin)return;const i=Math.max(0,Math.min(L.length-1,S.i+n));if(i==S.i)return;S.i=i;err=view='';peek=0;$('#edit').hidden=true;stopM();render();if(cur().t=='op')playM(cur().p);if(cur().t=='stand'){const a=top1();if(a.length<4)playM(a[0])}if(n>0){const t=cur().t;if(t=='intro')SFX.fan();if(t=='op'||(t=='stand'&&top1().length<4))confetti();if(t=='podium')party()}}
+const party=()=>{const t=tot(),m=Math.max(...t),top=P4.filter(p=>t[p]==m);if(top.length==1||top.includes(S.tb)){playM(top.length==1?top[0]:S.tb);confetti()}};
+const num=v=>parseFloat(String(v).trim().replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));
+function edit(p){const e=$('#edit');e.hidden=false;e.innerHTML=`<b>${nm(p)}</b><button data-a="corr" data-p="${p}" data-v="-1">1 punt eraf</button><button data-a="corr" data-p="${p}" data-v="1">1 punt erbij</button><button data-a="spy" data-v="${p}">${S.spy[p]?'Spiek-joker is gebruikt':'Gebruik spiek-joker'}</button>${J(p)?`<button data-a="kick" data-v="${p}">Telefoon loskoppelen</button>`:''}<button data-a="shut">Sluit</button>`}
+let prf=-1;const A={next:()=>{audio();go(1)},play:v=>playM(+v),stopm:()=>stopM(),test:(v,b)=>{const on=prf==v&&(bus||!AU.paused);document.querySelectorAll('[data-a=test]').forEach(x=>x.textContent='Luister');if(on){stopM();prf=-1}else{playM(+v);prf=v;b.textContent='Stop'}},view:v=>{stopM();view=v;err='';render()},
+ reset:(v,b)=>{if(b.dataset.s){const n=S.names,g=S.song,f=S.fn,a=S.at;const kp={room:S.room,key:S.key,join:S.join,lt:S.lt};S=fresh();Object.assign(S,{names:n,song:g,fn:f,at:a,...kp});last=-1;render()}else{b.dataset.s=1;b.textContent='Zeker? Klik nog eens om alles te wissen'}},
+ time:v=>{stopT();left=+v;showT();tick=setInterval(()=>{left--;if(left<=0){stopT();SFX.low();const e=$('#tm');if(e)e.textContent='Tijd!';return}if(left<=5)SFX.tik();showT()},1000)},
+ open:()=>{const s=cur(),o=d(s);err='';o.ph??=[];
+  if(s.t=='emoji'||s.t=='fin'){o.ok??={};P4.forEach(p=>{if(J(p))o.ok[p]=same(o.ph[p],s.t=='fin'?FIN.a:EMO[s.q][2])})}
+  if(s.t=='fin'){const w=S.d[L.find(x=>x.t=='inzet').id]?.ph||[];P4.forEach(p=>{if(J(p)&&w[p]!=null)o.st[p]=String(w[p])})}
+  if(s.t=='dit'){const h=s.q%4;if(J(h)&&has(o,h)){o.ok={};P4.forEach(p=>{if(p!=h&&J(p))o.ok[p]=o.ph[p]===o.ph[h]});o.none=tl()&&!P4.some(p=>o.ok[p])}}
+  if(s.t=='neurie'&&o.bz?.length)o.g=o.bz[0];
+  if(s.t=='dicht'||s.t=='bluf'){const m=P4.filter(p=>J(p)&&!has(o,p));if(m.length){err='Nog niet binnen: '+m.map(nm).join(', ')+'.';return keep()}P4.forEach(p=>{if(J(p))(s.t=='dicht'?o.a:o.v)[p]=o.ph[p]})}
+  if(s.t=='dicht'){const g=o.a.map(num);if(g.some(isNaN)){err='Vul eerst alle vier de gokken in, als getal.';return keep()}o.a=g}if(s.t=='bluf'&&P4.some(p=>o.v[p]==null)){err='Vul eerst alle vier de stemmen in.';return keep()}o.open=true;stopT();SFX.ding();render()},
+ who:v=>{const s=cur(),o=d(s);v=+v;if(s.t=='neurie')o.g=o.g===v?null:v;else{o.ok??={};o.ok[v]=!o.ok[v];o.none=false}SFX.ding();render()},
+ none:()=>{const o=d(cur());o.none=!o.none;o.ok={};render()},
+ dbl:v=>{const r=cur().r;(S.dbl[r]??={})[v]=!S.dbl[r][v];SFX.ding();render()},
+ peek:()=>{peek=1;const s=cur();$('#peek').textContent=SONG[d(s).s??s.q];setTimeout(()=>{peek=0;const e=$('#peek');if(e)e.textContent=''},5000)},
+ swap:()=>{const s=cur(),o=d(s),used=L.filter(x=>x.t=='neurie'&&x!=s).map(x=>S.d[x.id]?.s??x.q);let k=o.s??s.q;do k=(k+1)%SONG.length;while(used.includes(k));o.s=k;peek=0;render()},
+ vote:(v,b)=>{d(cur()).v[b.dataset.p]=+v;err='';render()},
+ spin:(v,b)=>{if(spin)return;spin=1;b.disabled=true;const s=cur(),o=d(s),w=+v,k=Math.floor(Math.random()*8);$('#wheel').style.transform=`rotate(${1800-(k*45+22.5)}deg)`;SFX.rol();setTimeout(()=>{const t=tot(),z=[0,0,0,0];if(k==0)z[w]=2;if(k==2){const q=P4.filter(p=>p!=w).sort((a,b)=>t[b]-t[a])[0];z[w]=2;z[q]=-2}if(k==4)P4.forEach(p=>z[p]=p==w?0:1);Object.assign(o,{who:w,res:k,pts:z});spin=0;SFX.ding();render()},matchMedia('(prefers-reduced-motion:reduce)').matches?100:4300)},
+ edit:v=>edit(+v),corr:(v,b)=>{S.corr[b.dataset.p]+=+v;keep()},spy:v=>{S.spy[v]=S.spy[v]?0:1;save();edit(+v)},kick:v=>{S.join[v]=null;$('#edit').hidden=true;render()},shut:()=>$('#edit').hidden=true,
+ wrong:()=>{const o=d(cur());o.bz=[];o.bn=(o.bn||0)+1;SFX.low();render()},tbo:()=>{S.tbo=1;const a=top1(),h=d(cur()).ph||[];if(a.every(p=>J(p)&&h[p]!=null)){const x=a.map(p=>Math.abs(h[p]-193)),m=Math.min(...x);if(x.filter(v=>v==m).length==1){S.tb=a[x.indexOf(m)];render();party();return}}SFX.ding();render()},tb:v=>{S.tb=+v;render();party()}};
+const keep=()=>render();
+document.addEventListener('click',e=>{audio();const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v,b)});
+$('#prev').onclick=()=>go(-1);$('#next').onclick=()=>{audio();go(1)};$('#snd').onclick=()=>{S.mute=!S.mute;if(S.mute)stopM();save();$('#snd').textContent=S.mute?'Geluid uit':'Geluid aan';$('#snd').setAttribute('aria-pressed',!S.mute)};
+$('#full').onclick=()=>{const x=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();x?.catch(()=>{})};
+document.addEventListener('submit',e=>{e.preventDefault();const o=d(cur()),v=$('#bi').value.trim().replace(/\.$/,'');if(!v){err='Typ eerst een betekenis.';return render()}err='';o.f.push({p:(o.f.length+cur().q)%4,t:v});if(o.f.length==4)mix(o);render()});
+document.addEventListener('input',e=>{const t=e.target,x=t.dataset;if(x.n)S.names[x.n]=t.value||N[x.n];if(x.s)S.song[x.s]=t.value;if(x.t)S.at[x.t]=t.value=t.value.replace(/\D/g,'');if(x.g)d(cur()).a[x.g]=t.value;if(x.z){const m=Math.max(5,tot('fin')[x.z]);let v=t.value.replace(/\D/g,'');if(+v>m)v=String(m);t.value=v;d(cur()).st[x.z]=v;const c=tot();document.querySelectorAll('#chips b').forEach((b,p)=>b.textContent=c[p])}save()});
+document.addEventListener('change',async e=>{const t=e.target;if(t.type!='file')return;err='';if(t.dataset.m){if(t.files[0]){stopM();try{await addM(+t.dataset.m,t.files[0])}catch{err='Dit bestand kan de browser niet afspelen. Probeer een mp3-bestand.'}render()}return}const miss=[];for(const f of t.files){const k=t.dataset.k||KEYS.find(k=>f.name.toLowerCase().startsWith(k));try{if(k)await addImg(k,f);else miss.push(f.name)}catch{miss.push(f.name)}}if(miss.length)err='Niet geplaatst: '+miss.map(esc).join(', ')+'. Klik op het juiste vakje om hem zelf te kiezen.';render()});
+document.addEventListener('keydown',e=>{if(e.target.matches('input')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key;if(k=='ArrowRight'||k=='PageDown'){audio();go(1)}else if(k=='ArrowLeft'||k=='PageUp')go(-1);else if(k==' '&&!e.target.matches('button')){e.preventDefault();audio();$('[data-main]')?.click()}else if('1234'.includes(k))$(`.who [data-v="${k-1}"]`)?.click();else if(k=='t')$('[data-a=time]')?.click()});
+const boot=h=>{let o=h?.names?h:null;if(!o)try{o=JSON.parse(localStorage.getItem(KEY))}catch{}if(o?.names){if(o.k!=2)o=JSON.parse(JSON.stringify({names:o.names,song:o.song,fn:o.fn,at:o.at,t2:o.t2}));if(!o.t2)o.song=(o.song||[]).map((x,p)=>x||TIT[p]);S={...fresh(),...o,t2:1}}KEYS.forEach(k=>{new Image().src=IMG[k]});MUZ.forEach((u,p)=>fetch(u).then(x=>x.ok?x.blob():0).then(b=>{if(b&&MUZ[p]==u)putM(p,b)}).catch(()=>{}));setBg();if(!anyJ()&&!S.i)view='tel';net=new Net(S.room,S.key,'tel',recv,n=>{live=n;netS();if(n){lastJ='';push()}});render();loadImg()};
+boot();
+}
+</script></body></html>
